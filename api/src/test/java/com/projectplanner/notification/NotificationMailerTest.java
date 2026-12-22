@@ -103,7 +103,7 @@ class NotificationMailerTest {
         assertThat(mailer.run()).isEqualTo(1);
         Mail mail = only(team.member().email());
         assertThat(mail.getText()).contains("Tasks were assigned to you.")
-                .contains("http://planner.test/projects/" + team.projectId() + "/overview").doesNotContain("Secret");
+                .contains("http://planner.test/projects/" + team.projectId() + "/list?mine=1").doesNotContain("Secret");
     }
 
     @Test
