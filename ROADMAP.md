@@ -1424,12 +1424,13 @@ else alone; the lookup takes the place of the session check, so a request costs
 as many statements as before. What a token may not do is in one filter,
 `ApiTokenFilter`: a read only one gets `403 read_only_token` on anything but
 `GET` and `HEAD`, and none reaches an endpoint marked `@SignInOnly` (the
-password, two-factor sign-in and the tokens themselves, `403 token_not_allowed`). `CurrentUser`
-learns whom a token stands for from that filter only, so a request that got
-around it is not signed in. Expired, revoked and unknown tokens answer the same
-401. A new password deletes them all, and so does turning on two-factor sign-in, since
-one that somebody else made before would go on without a code. Creating one locks the account's row,
-so that a token made at that moment does not slip past it.
+password, two-factor sign-in and the tokens themselves, `403
+token_not_allowed`). `CurrentUser` learns whom a token stands for from that
+filter only, so a request that got around it is not signed in. Expired, revoked
+and unknown tokens answer the same 401. A new password deletes them all, and so
+does turning on two-factor sign-in, since one that somebody else made before
+would go on without a code. Creating one locks the account's row, so that a
+token made at that moment does not slip past it.
 
 Different from the design: revoking deletes the row, there is no column for it.
 The API takes any lifetime from 1 to 365 days, the page offers the three.
@@ -1445,31 +1446,32 @@ expire.
 ### 36. Two-factor sign-in
 
 `V40` (the sealed secret, since when it is on, the last used step and the count
-of wrong codes on `users`, and `recovery_codes`), `Totp` with the vectors of RFC
-6238, `TwoFactor` for the rules, `TwoFactorChallenges` for the second step and
-`TwoFactorResource` at `/api/me/two-factor`. The secret is encrypted by
+of wrong codes on `users`, and `recovery_codes`), `Totp` with the vectors of
+RFC 6238, `TwoFactor` for the rules, `TwoFactorChallenges` for the second step
+and `TwoFactorResource` at `/api/me/two-factor`. The secret is encrypted by
 `SecretBox` (AES-GCM, a key per use from `JWT_SECRET`). The settings turn it on
 with the password and a first code, show ten recovery codes once, make new ones
-and turn it off. The sign-in page and the invitation page ask for the code after
-the password. A code is checked with the account's row locked, together with
-what it allows, so it works once. The QR code is SVG from an encoder of our own
-(`shared/qr.ts`), loaded only when it is drawn, and tested against two other
-encoders. `User` now writes only the columns that changed, since a name saved at
-the same moment could have put back a token version or two-factor sign-in that
-was just changed. Different from the design: wrong codes count like wrong
-passwords, and past twenty of them the whole account waits, not only the
-address. A new address gets a free try each, and whoever has a network of them
-would not need long for a million codes. That can hold back the codes of the
-owner too, while somebody who knows the password goes on, so recovery codes do
-not wait for it, and a new password stops it. A reset does not clear that count.
-Decided: turning it on ends every other session and every API token, so every session of such an
-account has shown a code, and a change of password gives its new token without
-asking again; the sign-in answers `401 two_factor_required` with the challenge
-in the error body; turning it off and new recovery codes take a recovery code
-too; no demo account has it on, since nobody could sign in to it. Still open: an
-organisation that asks all of its members for it, a mail when it is turned on or
-off or a recovery code was used, and passkeys. Whoever lost the phone and the
-codes needs the operator, with a statement from the README.
+and turn it off. The sign-in page and the invitation page ask for the code
+after the password. A code is checked with the account's row locked, together
+with what it allows, so it works once. The QR code is SVG from an encoder of
+our own (`shared/qr.ts`), loaded only when it is drawn, and tested against two
+other encoders. `User` now writes only the columns that changed, since a name
+saved at the same moment could have put back a token version or two-factor
+sign-in that was just changed. Different from the design: wrong codes count
+like wrong passwords, and past twenty of them the whole account waits, not only
+the address. A new address gets a free try each, and whoever has a network of
+them would not need long for a million codes. That can hold back the codes of
+the owner too, while somebody who knows the password goes on, so recovery codes
+do not wait for it, and a new password stops it. A reset does not clear that
+count. Decided: turning it on ends every other session and every API token, so
+every session of such an account has shown a code, and a change of password
+gives its new token without asking again; the sign-in answers `401
+two_factor_required` with the challenge in the error body; turning it off and
+new recovery codes take a recovery code too; no demo account has it on, since
+nobody could sign in to it. Still open: an organisation that asks all of its
+members for it, a mail when it is turned on or off or a recovery code was used,
+and passkeys. Whoever lost the phone and the codes needs the operator, with a
+statement from the README.
 
 ### 37. Labels on tasks
 
