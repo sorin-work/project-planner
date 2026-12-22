@@ -23,13 +23,17 @@ export interface NotificationTarget {
 }
 
 /**
- * Where a notification leads: the task it is about, the overview of the project when it is
+ * Where a notification leads: the task it is about, the person's own tasks in the list when
+ * it is about several that were given to them at once, the overview of the project when it is
  * about the project as a whole (its budget), the approval queue for a submitted week, or
  * the person's own timesheet on the week in question. Null when there is nowhere to go.
  */
 export function notificationTarget(n: Pick<Notification, 'type' | 'projectId' | 'taskId' | 'weekStart'>): NotificationTarget | null {
   if (n.projectId && n.taskId) {
     return { commands: ['/projects', n.projectId, 'list'], queryParams: { task: n.taskId } };
+  }
+  if (n.projectId && n.type === 'ASSIGNED') {
+    return { commands: ['/projects', n.projectId, 'list'], queryParams: { mine: 1 } };
   }
   if (n.projectId) {
     // A budget or schedule alert: the overview shows the burn, the health and the end date.

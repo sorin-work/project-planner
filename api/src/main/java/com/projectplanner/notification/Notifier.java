@@ -56,6 +56,21 @@ public class Notifier {
                 choices.get(userId).get(type)));
     }
 
+    /**
+     * Several people, one type, each with a message and perhaps a task of their own, in the order
+     * given. For one action that touches many tasks: a person is told once and not once per task.
+     */
+    public void notifyEachAboutTasks(Collection<TaskNotice> notices, long organisationId, Long actorId, NotificationType type,
+                                     Long projectId) {
+        Map<Long, Map<NotificationType, Delivery>> choices = preferences.of(notices.stream().map(TaskNotice::userId).distinct().toList());
+        notices.forEach(n -> create(n.userId(), organisationId, actorId, type, n.message(), projectId, n.taskId(), null,
+                choices.get(n.userId()).get(type)));
+    }
+
+    /** One person's notification about tasks of a project. {@code taskId} is null when it is about several. */
+    public record TaskNotice(long userId, Long taskId, String message) {
+    }
+
     /** {@link #notifyAboutWeek} for several people, with one query for their choices. */
     public void notifyAllAboutWeek(Collection<Long> userIds, long organisationId, Long actorId, NotificationType type,
                                    String message, LocalDate weekStart) {

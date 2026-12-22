@@ -8,6 +8,10 @@ describe('notificationTarget', () => {
     });
   });
 
+  it("opens the person's own tasks when several were assigned at once", () => {
+    expect(notificationTarget({ type: 'ASSIGNED', projectId: 3 })).toEqual({ commands: ['/projects', 3, 'list'], queryParams: { mine: 1 } });
+  });
+
   it('opens the overview of the project a budget alert is about', () => {
     expect(notificationTarget({ type: 'BUDGET_ALERT', projectId: 3 })).toEqual({ commands: ['/projects', 3, 'overview'] });
     expect(notificationTarget({ type: 'SCHEDULE_ALERT', projectId: 4 })).toEqual({ commands: ['/projects', 4, 'overview'] });
