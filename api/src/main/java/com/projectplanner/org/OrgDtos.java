@@ -6,6 +6,8 @@ import com.projectplanner.common.ApiDocs;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -32,10 +34,13 @@ public final class OrgDtos {
                                        @Schema(description = "The rate for time that no project, member or role rate covers. " + ApiDocs.MANAGERS_ONLY) BigDecimal defaultHourlyRate,
                                        @Schema(description = "Your own role in the organisation.") Role role,
                                        @Schema(description = "Whether last week's missing timesheets are chased automatically on the first working day of the week.")
-                                       boolean autoReminders) {
+                                       boolean autoReminders,
+                                       @Schema(description = "Days from issuing an invoice to its due date. " + ApiDocs.MANAGERS_ONLY + " Left out as well when there is none.")
+                                       Integer paymentTermsDays) {
         public static OrganisationResponse of(Organisation org, Membership membership) {
             BigDecimal rate = membership.role.canManage() ? org.defaultHourlyRate : null;
-            return new OrganisationResponse(org.id, org.name, org.currency, org.timezone, rate, membership.role, org.autoReminders);
+            return new OrganisationResponse(org.id, org.name, org.currency, org.timezone, rate, membership.role, org.autoReminders,
+                    membership.role.canManage() ? org.paymentTermsDays : null);
         }
     }
 
@@ -46,7 +51,10 @@ public final class OrgDtos {
             @Size(min = 1, max = 64) String timezone,
             @DecimalMin("0") @DecimalMax("100000") BigDecimal defaultHourlyRate,
             @Schema(description = "Remind the people who logged time last week and did not submit it, on the first working day of the week.")
-            Boolean autoReminders) {
+            Boolean autoReminders,
+            @Schema(description = "Days from issuing an invoice to its due date, for clients without terms of their own.")
+            @Min(0) @Max(365) Integer paymentTermsDays,
+            @Schema(description = ApiDocs.CLEARS) boolean clearPaymentTerms) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

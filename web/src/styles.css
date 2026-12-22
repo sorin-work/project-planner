@@ -2178,6 +2178,25 @@ tr.context-row > td {
   white-space: pre-wrap;
 }
 
+.pill.invoice-paid {
+  background: color-mix(in srgb, var(--good) 15%, transparent);
+  color: var(--good);
+}
+
+.pill.invoice-partly_paid {
+  background: color-mix(in srgb, var(--warning) 18%, transparent);
+  color: var(--warning);
+}
+
+.pill.invoice-overdue {
+  background: color-mix(in srgb, var(--danger) 15%, transparent);
+  color: var(--danger);
+}
+
+.pill.invoice-cancelled {
+  color: var(--muted);
+}
+
 @media print {
 
   .no-print,
