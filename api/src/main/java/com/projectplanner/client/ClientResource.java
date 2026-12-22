@@ -9,6 +9,8 @@ import io.quarkus.security.Authenticated;
 import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -21,6 +23,7 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.QueryParam;
 import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import org.jboss.resteasy.reactive.ResponseStatus;
 
@@ -52,10 +55,10 @@ public class ClientResource {
         Membership me = access.member(orgId);
         if (me.role == Role.CLIENT) {
             Client own = me.clientId == null ? null : Client.findById(me.clientId);
-            return own == null ? List.of() : List.of(ClientResponse.of(own));
+            return own == null ? List.of() : List.of(ClientResponse.of(own, false));
         }
         String query = includeArchived ? "organisationId = ?1 order by name" : "organisationId = ?1 and archived = false order by name";
-        return Client.<Client>list(query, orgId).stream().map(ClientResponse::of).toList();
+        return Client.<Client>list(query, orgId).stream().map(c -> ClientResponse.of(c, me.role.canManage())).toList();
     }
 
     @GET
@@ -66,7 +69,7 @@ public class ClientResource {
         if (me.role == Role.CLIENT && !Objects.equals(me.clientId, clientId)) {
             throw ApiException.notFound("Client");
         }
-        return ClientResponse.of(find(orgId, clientId));
+        return ClientResponse.of(find(orgId, clientId), me.role.canManage());
     }
 
     @POST
@@ -81,7 +84,7 @@ public class ClientResource {
         client.createdAt = Instant.now(clock);
         apply(client, request);
         client.persist();
-        return ClientResponse.of(client);
+        return ClientResponse.of(client, true);
     }
 
     @PUT
@@ -94,7 +97,7 @@ public class ClientResource {
         access.manager(orgId);
         Client client = find(orgId, clientId);
         apply(client, request);
-        return ClientResponse.of(client);
+        return ClientResponse.of(client, true);
     }
 
     /** Clients with projects are archived instead of deleted so the history stays intact. */
@@ -121,6 +124,7 @@ public class ClientResource {
         client.contactEmail = blankToNull(request.contactEmail());
         client.notes = blankToNull(request.notes());
         client.archived = request.archived();
+        client.paymentTermsDays = request.paymentTermsDays();
     }
 
     private static Client find(long orgId, long clientId) {
@@ -136,14 +140,18 @@ public class ClientResource {
             @Size(max = 120) String contactName,
             @Email @Size(max = 320) String contactEmail,
             @Size(max = 2000) String notes,
-            boolean archived) {
+            boolean archived,
+            @Schema(description = "Days from issuing an invoice to its due date. Without it the organisation's terms hold.")
+            @Min(0) @Max(365) Integer paymentTermsDays) {
     }
 
     public record ClientResponse(long id, String name, String contactName, String contactEmail, String notes,
-                                 boolean archived, long projectCount) {
-        static ClientResponse of(Client c) {
+                                 boolean archived, long projectCount,
+                                 @Schema(description = "The client's own payment terms in days. Only for owners and managers, null for everyone else.")
+                                 Integer paymentTermsDays) {
+        static ClientResponse of(Client c, boolean manages) {
             return new ClientResponse(c.id, c.name, c.contactName, c.contactEmail, c.notes, c.archived,
-                    Project.count("clientId", c.id));
+                    Project.count("clientId", c.id), manages ? c.paymentTermsDays : null);
         }
     }
 }

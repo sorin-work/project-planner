@@ -42,8 +42,8 @@ import java.util.UUID;
  * Before a notification is mailed it is checked against the state of the moment: it is
  * not mailed when it was read in the meantime, when its type is no longer mailed to the
  * person, when they left the organisation, or when they can no longer see what it is
- * about (a project of another client, a budget or approvals after losing the manager
- * role). It is then marked as done without a mail.
+ * about (a project of another client, a budget, approvals or an invoice after losing the
+ * manager role). It is then marked as done without a mail.
  * <p>
  * A mail that fails is tried again after 1, 2, 4, 8 and 16 minutes, and then given up,
  * which the log says. Several instances of the API can run the job at once: each run claims
@@ -246,7 +246,8 @@ public class NotificationMailer {
             return false;
         }
         if (!membership.role.canManage()) {
-            if (n.type == NotificationType.TIMESHEET_SUBMITTED) {
+            // Approvals and invoices are for those who manage.
+            if (n.type == NotificationType.TIMESHEET_SUBMITTED || n.type == NotificationType.INVOICE_OVERDUE) {
                 return false;
             }
             // A member who leads the project hears about its hours and its schedule, by mail too,
@@ -276,6 +277,7 @@ public class NotificationMailer {
             case TIMESHEET_REMINDER -> "You were reminded to submit your timesheet" + week + ".";
             case BUDGET_ALERT -> "A project passed a budget threshold.";
             case SCHEDULE_ALERT -> "A project's schedule needs a look.";
+            case INVOICE_OVERDUE -> "An invoice is overdue.";
             case DAILY_SUMMARY -> "Your morning summary.";
         };
     }
@@ -291,6 +293,7 @@ public class NotificationMailer {
             case TIMESHEET_REMINDER -> "timesheet reminders";
             case BUDGET_ALERT -> "budget alerts";
             case SCHEDULE_ALERT -> "schedule alerts";
+            case INVOICE_OVERDUE -> "overdue invoices";
             case DAILY_SUMMARY -> "the morning summary";
         };
     }
@@ -306,6 +309,9 @@ public class NotificationMailer {
         }
         if (n.projectId != null) {
             return "/projects/" + n.projectId + "/overview";
+        }
+        if (n.invoiceId != null) {
+            return "/invoices/" + n.invoiceId;
         }
         if (n.type == NotificationType.TIMESHEET_SUBMITTED) {
             return "/approvals";

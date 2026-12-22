@@ -48,6 +48,14 @@ public class Organisation extends PanacheEntityBase {
     @Column(name = "schedule_checked_on")
     public LocalDate scheduleCheckedOn;
 
+    /** Days from issuing an invoice to its due date, for clients without terms of their own. Null is no due date. */
+    @Column(name = "payment_terms_days")
+    public Integer paymentTermsDays;
+
+    /** The day the daily look for overdue invoices last ran. */
+    @Column(name = "invoices_checked_on")
+    public LocalDate invoicesCheckedOn;
+
     public ZoneId zone() {
         return ZoneId.of(timezone);
     }

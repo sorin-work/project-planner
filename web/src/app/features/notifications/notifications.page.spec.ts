@@ -17,6 +17,10 @@ describe('notificationTarget', () => {
     expect(notificationTarget({ type: 'SCHEDULE_ALERT', projectId: 4 })).toEqual({ commands: ['/projects', 4, 'overview'] });
   });
 
+  it('opens the invoice that is overdue', () => {
+    expect(notificationTarget({ type: 'INVOICE_OVERDUE', invoiceId: 12 })).toEqual({ commands: ['/invoices', 12] });
+  });
+
   it('sends managers to the approval queue for a submitted week', () => {
     expect(notificationTarget({ type: 'TIMESHEET_SUBMITTED', weekStart: '2026-03-02' })).toEqual({ commands: ['/approvals'] });
   });

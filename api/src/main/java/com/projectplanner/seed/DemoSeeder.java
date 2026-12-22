@@ -1,5 +1,6 @@
 package com.projectplanner.seed;
 
+import com.projectplanner.activity.ActivityEntry;
 import com.projectplanner.activity.ActivityLog;
 import com.projectplanner.auth.PasswordHasher;
 import com.projectplanner.auth.User;
@@ -9,6 +10,12 @@ import com.projectplanner.baseline.BaselineTask;
 import com.projectplanner.calendar.TimeOff;
 import com.projectplanner.client.Client;
 import com.projectplanner.comment.Comment;
+import com.projectplanner.invoice.Invoice;
+import com.projectplanner.invoice.InvoiceDtos.DraftRequest;
+import com.projectplanner.invoice.InvoiceDtos.PaymentRequest;
+import com.projectplanner.invoice.InvoicePayments;
+import com.projectplanner.invoice.InvoiceService;
+import com.projectplanner.invoice.PaymentRule;
 import com.projectplanner.notification.Notification;
 import com.projectplanner.notification.NotificationType;
 import com.projectplanner.notification.Notifier;
@@ -71,6 +78,8 @@ public class DemoSeeder {
     private final Notifier notifier;
     private final BudgetAlerts budgetAlerts;
     private final TaskImporter importer;
+    private final InvoiceService invoices;
+    private final InvoicePayments payments;
     private final Clock clock;
 
     private final Random random = new Random(20251110L);
@@ -82,13 +91,16 @@ public class DemoSeeder {
     private Instant now;
 
     public DemoSeeder(@ConfigProperty(name = "planner.seed-demo") boolean enabled, PasswordHasher hasher,
-                      ActivityLog activity, Notifier notifier, BudgetAlerts budgetAlerts, TaskImporter importer, Clock clock) {
+                      ActivityLog activity, Notifier notifier, BudgetAlerts budgetAlerts,
+                      InvoiceService invoices, InvoicePayments payments, TaskImporter importer, Clock clock) {
         this.importer = importer;
         this.enabled = enabled;
         this.hasher = hasher;
         this.activity = activity;
         this.notifier = notifier;
         this.budgetAlerts = budgetAlerts;
+        this.invoices = invoices;
+        this.payments = payments;
         this.clock = clock;
     }
 
@@ -117,6 +129,7 @@ public class DemoSeeder {
         createLooseEnds();
         createBaseline();
         createTimesheets();
+        createInvoices();
         createConversation();
         importTeamDay();
         // Whatever else the seeding notified people of (budget alerts, timesheets) is made up too.
@@ -851,6 +864,42 @@ public class DemoSeeder {
                 sheet.persist();
             }
         }
+    }
+
+    /** Globex was invoiced for two months: the first is paid, the second is late and only half paid. */
+    private void createInvoices() {
+        org.paymentTermsDays = 30;
+        Client globex = clients.get("globex");
+        globex.paymentTermsDays = 14;
+        LocalDate thisMonth = today.withDayOfMonth(1);
+        Invoice paid = invoice(globex, thisMonth.minusMonths(3));
+        payment(paid, paid.totalCents, paid.dueOn.minusDays(3), "Bank transfer");
+        Invoice late = invoice(globex, thisMonth.minusMonths(2));
+        payment(late, late.totalCents / 2, late.dueOn, "First half, the rest after their budget meeting");
+    }
+
+    /** The invoice of a month, issued on the first of the next one. */
+    private Invoice invoice(Client client, LocalDate month) {
+        Membership maya = Membership.find(org.id, users.get("maya").id).orElseThrow();
+        LocalDate issuedOn = month.plusMonths(1);
+        long id = invoices.issue(maya, invoices.draft(maya, client, new DraftRequest(client.id, month, issuedOn.minusDays(1), null,
+                BigDecimal.valueOf(19), null)).id()).id();
+        Invoice invoice = Invoice.findById(id);
+        invoice.issuedAt = atNoon(issuedOn);
+        invoice.createdAt = invoice.issuedAt;
+        invoice.dueOn = PaymentRule.dueOn(issuedOn, client.paymentTermsDays);
+        settleActivity(invoice.issuedAt);
+        return invoice;
+    }
+
+    private void payment(Invoice invoice, long cents, LocalDate day, String note) {
+        payments.add(Membership.find(org.id, users.get("priya").id).orElseThrow(), invoice.id, new PaymentRequest(cents, day, note));
+        settleActivity(atNoon(day));
+    }
+
+    /** What was just written about invoices in the activity happened back then. */
+    private void settleActivity(Instant then) {
+        ActivityEntry.update("createdAt = ?1 where organisationId = ?2 and action like 'invoice.%' and createdAt >= ?3", then, org.id, now);
     }
 
     // --- comments, notifications, activity ---------------------------------------------------

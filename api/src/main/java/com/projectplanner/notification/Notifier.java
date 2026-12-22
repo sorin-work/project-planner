@@ -99,8 +99,21 @@ public class Notifier {
         create(userId, organisationId, actorId, type, message, null, null, weekStart, preferences.of(userId, type));
     }
 
+    /** Several people about one invoice, with nobody as the sender, and one query for their choices. */
+    public void notifyAllAboutInvoice(Collection<Long> userIds, long organisationId, NotificationType type, String message,
+                                      long invoiceId) {
+        Map<Long, Map<NotificationType, Delivery>> choices = preferences.of(userIds);
+        userIds.forEach(userId -> create(userId, organisationId, null, type, message, null, null, null, invoiceId,
+                choices.get(userId).get(type)));
+    }
+
     private void create(long userId, long organisationId, Long actorId, NotificationType type, String message,
                         Long projectId, Long taskId, LocalDate weekStart, Delivery delivery) {
+        create(userId, organisationId, actorId, type, message, projectId, taskId, weekStart, null, delivery);
+    }
+
+    private void create(long userId, long organisationId, Long actorId, NotificationType type, String message,
+                        Long projectId, Long taskId, LocalDate weekStart, Long invoiceId, Delivery delivery) {
         if (Objects.equals(userId, actorId) || delivery == Delivery.OFF) {
             return;
         }
@@ -113,6 +126,7 @@ public class Notifier {
         notification.projectId = projectId;
         notification.taskId = taskId;
         notification.weekStart = weekStart;
+        notification.invoiceId = invoiceId;
         notification.createdAt = Instant.now(clock);
         // Nothing to send: in the app only, or no mail on this server. Turning mail on
         // later does not send what came before.
