@@ -170,8 +170,9 @@ class QueryCountTest {
 
         // Hibernate sends the updates of all tasks as one prepared statement, in batches.
         assertThat(ofMany).isEqualTo(ofFew);
+        // A move answers with two lists of tasks, the moved and the pushed ones, each with its checklists in one query.
         for (long statements : ofMany) {
-            assertThat(statements).isLessThanOrEqualTo(24);
+            assertThat(statements).isLessThanOrEqualTo(26);
         }
     }
 
