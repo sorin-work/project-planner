@@ -21,7 +21,7 @@ class BudgetAlertsTest {
     }
 
     private static Budget budget(Project project, int minutes) {
-        return new BudgetCalculator().calculate(project.budgetHours, project.budgetAmount,
+        return new BudgetCalculator().calculate(project.budgetHours, project.budgetAmount, 0,
                 List.of(new TimeFacts(minutes, true, new BigDecimal("98.50"))));
     }
 

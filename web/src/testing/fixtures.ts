@@ -1,7 +1,7 @@
 import { HttpRequest } from '@angular/common/http';
 import {
-  ActivityEntry, Attachment, Baseline, BaselineComparison, ChecklistItem, Client, Comment, CriticalPath, Dashboard, Invoice, InvoiceSummary, Member, Notification, Phase,
-  Project, ProjectHealth, ProjectListItem, ScheduleIssue, Task, TimeEntry, Week, Workload,
+  ActivityEntry, Attachment, Baseline, BaselineComparison, ChecklistItem, Client, Comment, CriticalPath, Dashboard, Expense, Invoice, InvoiceSummary, Member,
+  Notification, Phase, Project, ProjectHealth, ProjectListItem, ScheduleIssue, Task, TimeEntry, Week, Workload,
 } from '../app/core/models';
 import { addDays, today, weekStart } from '../app/shared/dates';
 import { FakeRoute } from './fake-api';
@@ -93,6 +93,13 @@ const ACTIVITY: ActivityEntry[] = [
   { id: 1, projectId: 7, taskId: 1, actorId: 1, actorName: 'Ann Lee', action: 'task.created', summary: 'Created task Design', createdAt: now },
 ];
 
+const EXPENSES: Expense[] = [
+  { id: 71, projectId: 7, userId: 2, userName: 'Bo Kim', date: day(1), category: 'LICENCES', description: 'Stock photos', amountCents: 12050,
+    billable: true, invoiced: false },
+  { id: 70, projectId: 7, userId: 1, userName: 'Ann Lee', date: day(0), category: 'TRAVEL', description: 'Train to the client', amountCents: 4900,
+    billable: true, invoiced: true },
+];
+
 const COMMENTS: Comment[] = [
   { id: 1, taskId: 2, authorId: 2, authorName: 'Bo Kim', authorHandle: 'bo', body: 'Started on the API, @ann', createdAt: now },
 ];
@@ -159,7 +166,7 @@ export const INVOICE: Invoice = {
   currency: 'EUR', groupBy: 'TASK', taxRatePercent: 0, subtotalCents: 100000, taxCents: 0, totalCents: 100000, createdAt: now,
   issuedAt: '2026-02-01T23:30:00Z', issuedOn: '2026-02-02', dueOn: '2026-02-16', state: 'OVERDUE', paidCents: 40000, openCents: 60000, toPayBackCents: 0,
   payments: [{ id: 81, amountCents: 40000, paidOn: '2026-02-10', note: 'First part', recordedByName: 'Ann Lee', createdAt: now }],
-  lines: [{ id: 91, position: 0, projectId: 7, projectName: 'WEB · Website', taskTitle: 'Design', description: 'Design', minutes: 600,
+  lines: [{ id: 91, position: 0, kind: 'TIME', projectId: 7, projectName: 'WEB · Website', taskTitle: 'Design', description: 'Design', minutes: 600,
     rateCents: 10000, amountCents: 100000 }],
 };
 
@@ -221,6 +228,7 @@ export const FIXTURES: FakeRoute[] = [
   { path: /^\/projects\/7\/baselines$/, body: [BASELINE] },
   { path: /^\/baselines\/31\/comparison$/, body: COMPARISON },
   { path: /^\/projects\/7\/health$/, body: HEALTH },
+  { path: /^\/projects\/7\/expenses$/, body: EXPENSES },
   { path: /^\/projects\/7\/activity$/, body: ACTIVITY },
   { path: /^\/projects\/7\/duplicate$/, body: { name: 'Website (copy)', code: 'WEB-2', startDate: day(7), phases: 1, tasks: 4,
     dependencies: 2, attachments: 1, attachmentBytes: 14336 } },

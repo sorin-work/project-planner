@@ -36,7 +36,7 @@ the point is knowing whether a project will land on time and on budget.
   estimates, priorities, descriptions, budgets, colour and rate. You pick the day the
   copy begins on, and every date keeps its distance from the first day of the plan in
   working days, so tasks are as long as they were and links hold as they did. Every
-  task starts again as to do, with nothing ticked. Logged time, comments, notifications and activity are
+  task starts again as to do, with nothing ticked. Logged time, expenses, comments, notifications and activity are
   not copied, and neither are the client and the assignees unless you ask for them.
   The new project gets a code of its own, proposed and yours to change.
 - **Baselines**: save the dates of a plan under a name ("Signed off 3 March") on the
@@ -201,8 +201,8 @@ the point is knowing whether a project will land on time and on budget.
   it: a member who leads a project gets the hours message, in the app and by mail, and
   never the money one. Each threshold is announced once. A burn that
   falls back under one (time deleted, the budget raised) can announce it again later.
-  The check runs when time is logged, changed, moved, deleted or a timer stops, and when
-  a budget or a rate changes. A project without a budget is never looked at.
+  The check runs when time is logged, changed, moved, deleted or a timer stops, when an
+  expense is added, changed or deleted, and when a budget or a rate changes. A project without a budget is never looked at.
 - **Schedule alerts**: owners and managers get a notification that opens the Overview
   when a project goes off track, and when its plan (the latest due date) now ends after
   the project's end date. Off track is announced once: only coming back on track takes
@@ -239,6 +239,14 @@ the point is knowing whether a project will land on time and on budget.
   narrowed to one of these, and has what is open in total per currency. An overdue
   invoice is told once to the owners and managers. Cancelling an invoice that was paid,
   in part or in full, says what has to be paid back.
+- **Expenses**: what a project cost apart from time (a flight, stock photos, fonts), on
+  its Expenses tab: the day, a category, what it was for, the amount and whether it is
+  billable. Everybody on the team adds, changes and deletes their own and sees nobody
+  else's, and no total. Owners and managers have everybody's, with what they come to and
+  a CSV for a range. A billable expense counts as spent against the money budget, in the
+  Overview, the project list, the dashboard and the budget alerts, and goes on the next
+  invoice of its period as a line of its own, for a fixed price project too. While it is
+  on an invoice or a draft it can't be changed.
 - **Backups**: with Docker, an optional service dumps the whole database once a day
   and keeps the last seven dumps, and the same script puts one back. See
   [Backup and restore](#backup-and-restore).
@@ -272,7 +280,7 @@ The API is organised by feature under `api/src/main/java/com/projectplanner`:
 `auth`, `org` (organisations, members, invitations, rates), `client`, `project`
 (projects and phases), `task` (tasks, dependencies, critical path and schedule
 issue endpoints), `time`
-(entries, timers, timesheets, CSV export), `workload`, `report` (project health,
+(entries, timers, timesheets, CSV export), `expense`, `invoice`, `workload`, `report` (project health,
 time and utilisation reports),
 `attachment`, `baseline`, `checklist`, `comment`, `notification`, `mail` (settings, the mails and the
 thread that sends them), `activity`, `dashboard`, `search` and `seed`. Resources are thin;
@@ -292,7 +300,7 @@ dependencies, so they are tested in isolation:
 | `ScheduleCheck`       | Lists what does not fit in a plan, with the rescheduler's link rule  |
 | `CriticalPath`        | Early/late start and finish, float and the critical tasks            |
 | `ProgressCalculator`  | Progress by estimate, planned vs earned hours, SPI, overdue counts   |
-| `BudgetCalculator`    | Hours and money burn against the budgets                             |
+| `BudgetCalculator`    | Hours and money burn, time and billable expenses, against the budgets |
 | `HealthStatus`        | Turns progress and burn into on track / at risk / off track          |
 | `BudgetThresholds`    | The 80% and 100% budget alerts, once each per burn, upwards only     |
 | `ScheduleAlertRule`   | When off track and a late end are announced, and when that is taken down |
@@ -311,7 +319,7 @@ dependencies, so they are tested in isolation:
 Rows are locked in one order everywhere, so that two writes at the same moment wait for
 each other and never for each other in a circle: a membership or the organisation first,
 then the project (`Project.locked`, which reads it again under the lock), then its tasks
-and time entries. Every task write (create, change, move, delete, a link that pushes
+and time entries, and its expenses last. Every task write (create, change, move, delete, a link that pushes
 tasks) takes the project's row before it writes a task, as every time write does, and the
 budget and schedule alerts look at the project in that same transaction.
 
@@ -361,6 +369,9 @@ which it waits for, and the last tasks of the Globex patient portal are due afte
 the client's deadline. The Acme booking app also has a baseline, "Signed off at
 kick-off", from which its build and release phases have slipped a week, so its timeline
 has grey bars to compare with and its Overview a launch that is late.
+
+The Acme booking app and the Northwind brand refresh have a few expenses, most of them
+billable, and the studio design system one that nobody is billed for.
 
 Priya leads the Acme booking app and Lena, a member, the studio design system, so the
 Lead column and "Led by me" have something to show when signing in as either of them.
@@ -1401,8 +1412,8 @@ otherwise). The rates are today's, through the same rate lookup as the reports. 
 line is priced once: its minutes at its rate, rounded half up to the cent, so that its
 hours times its rate are always its amount, on the page, on paper and in the CSV. The
 time report rounds every entry, so an invoice can differ from the report of the same
-entries with `approvedOnly` by a cent or so per line. Projects with a money budget and no hourly rate
-are fixed price and left out, and the draft's `leftOut` names them. Amounts are in cents
+entries with `approvedOnly` by a cent or so per line. The time of projects with a money budget and
+no hourly rate, which are fixed price, is left out, and the draft's `leftOut` names them. Amounts are in cents
 (`subtotalCents`, `taxCents`, `totalCents`, `rateCents`, `amountCents`), with the
 currency, the rates, the client's name and each line's project, task and person
 names copied onto the invoice, so that a later change of rate, currency, task or
@@ -1417,10 +1428,11 @@ line, and lose a line or be deleted, which releases the entries. `POST .../issue
 the next number of the organisation, under the lock on its row, so the numbers have
 no gaps and no doubles; after that every change answers `409 not_draft`. `POST
 .../credit` issues a credit note at once, with the next number and the lines negated,
-and releases the invoice's entries. A project with time on an invoice can't be deleted
+and releases the invoice's entries. A project with time or an expense on an invoice can't be deleted
 (`409 invoiced`), and a client with invoices is archived instead of deleted.
 `GET .../{id}/lines.csv` has the lines, escaped like every CSV the app writes, with the
-invoice's due date in the last column.
+invoice's due date and, last, the type of each line (`time` or `expense`) and the day of an
+expense.
 
 The due date (`dueOn`, `V43`) is fixed when the invoice is issued: the date typed on the
 draft (`PATCH` with `dueOn`, or `clearDueOn`), or the day of issue in the organisation's
@@ -1447,6 +1459,36 @@ were not announced yet, and sends the owners and managers one `INVOICE_OVERDUE` 
 opens the invoice (`notifications.invoice_id`), names no amount, and is in the app only
 unless somebody chooses mail. An invoice is announced once, also when it is paid and a
 payment is removed again.
+
+A draft also takes the billable expenses of the period that are on no line, those of
+fixed price projects included, and without any approval: one line each, of the `kind`
+`EXPENSE`, with the `date` and no `minutes` and no `rateCents`. The line does not say who
+spent it. An expense is linked to its line by a column of its own
+(`expenses.invoice_line_id`, `V44`) and released in the same three ways as time.
+
+### Expenses
+
+`/projects/{project}/expenses` is for the team (`403` for client viewers): `GET`, `POST`,
+and `PUT` and `DELETE` on `/{expense}`. A member's list has their own only, and an expense
+of somebody else answers `404`. Owners and managers have all of them and can add one for
+somebody else with `userId`. An expense is `date` (at most seven days ahead), `category`
+(`TRAVEL`, `ACCOMMODATION`, `MEALS`, `LICENCES`, `SOFTWARE`, `MATERIALS`, `SUPPLIERS` or
+`OTHER`), `description`, `amountCents` (more than zero, a million at most, in cents of the
+organisation's currency) and `billable`, which is on by default when the project has a
+client. A finished project takes no new ones and no changes (`400 project_done`), and one
+on an invoice or a draft can't be changed or deleted (`409 invoiced`).
+`GET /orgs/{org}/expenses.csv` with `from`, `to` and optionally `projectId` is for owners
+and managers.
+
+Nothing a member or a client viewer can read says what others spent. The money fields are
+left out for them as before, the activity log says that an expense was added and not what
+or how much, and the entry is only in the organisation's feed, which client viewers do not
+have. The health status of a project with a money budget and no hours budget goes by the
+money, so for them it is worked out from the time alone: otherwise adding an expense and
+watching at which amount the status turns would tell how much is left. So such a project
+can be off track for a manager and at risk for a member. The schedule alerts, which a
+member who leads the project gets, go by the time alone too, and owners and managers hear
+of the expenses from the budget alerts.
 
 ### Reports
 

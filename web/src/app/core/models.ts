@@ -411,6 +411,8 @@ export interface BudgetView {
   spentAmount?: number;
   remainingAmount?: number;
   amountBurnPct?: number;
+  /** The billable expenses in spentAmount. */
+  expenseAmount?: number;
 }
 
 export interface OverdueTask {
@@ -761,17 +763,19 @@ export interface InvoicePayment {
   createdAt: string;
 }
 
-/** One line of an invoice. Amounts are in cents of the invoice's currency. */
+/** One line of an invoice: time, with minutes and a rate, or an expense, with its day. Amounts are in cents of the invoice's currency. */
 export interface InvoiceLine {
   id: number;
   position: number;
+  kind: 'TIME' | 'EXPENSE';
   projectId?: number;
   projectName: string;
   taskTitle?: string;
   personName?: string;
   description: string;
-  minutes: number;
-  rateCents: number;
+  date?: string;
+  minutes?: number;
+  rateCents?: number;
   amountCents: number;
 }
 
@@ -833,4 +837,31 @@ export interface InvoiceDraftInput {
   groupBy: InvoiceGrouping;
   taxRatePercent: number;
   notes?: string;
+}
+
+export type ExpenseCategory = 'TRAVEL' | 'ACCOMMODATION' | 'MEALS' | 'LICENCES' | 'SOFTWARE' | 'MATERIALS' | 'SUPPLIERS' | 'OTHER';
+
+/** Money spent on a project, in cents of the organisation's currency. */
+export interface Expense {
+  id: number;
+  projectId: number;
+  userId: number;
+  userName: string;
+  date: string;
+  category: ExpenseCategory;
+  description: string;
+  amountCents: number;
+  billable: boolean;
+  /** On an invoice or a draft: it can't be changed or deleted. */
+  invoiced: boolean;
+}
+
+export interface ExpenseInput {
+  date: string;
+  category: ExpenseCategory;
+  description: string;
+  amountCents: number;
+  billable: boolean;
+  /** Whose it is, for owners and managers, when it is added. Left out, it is your own. */
+  userId?: number;
 }

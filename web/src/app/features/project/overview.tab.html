@@ -65,6 +65,9 @@
           } @else {
             <p class="muted small">No money budget set.</p>
           }
+          @if (h.budget.expenseAmount) {
+            <p class="muted small">including {{ money(h.budget.expenseAmount) }} of expenses</p>
+          }
         </div>
       }
     </section>
