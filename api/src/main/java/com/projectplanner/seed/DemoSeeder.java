@@ -8,6 +8,10 @@ import com.projectplanner.baseline.Baseline;
 import com.projectplanner.baseline.BaselinePhase;
 import com.projectplanner.baseline.BaselineTask;
 import com.projectplanner.calendar.TimeOff;
+import com.projectplanner.chat.ChatAddresses;
+import com.projectplanner.chat.ChatChannel;
+import com.projectplanner.chat.ChatEvent;
+import com.projectplanner.chat.ChatKind;
 import com.projectplanner.checklist.ChecklistItem;
 import com.projectplanner.client.Client;
 import com.projectplanner.comment.Comment;
@@ -49,11 +53,13 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
 import java.math.BigDecimal;
+import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -82,6 +88,7 @@ public class DemoSeeder {
     private final BudgetAlerts budgetAlerts;
     private final InvoiceService invoices;
     private final InvoicePayments payments;
+    private final ChatAddresses chatAddresses;
     private final Clock clock;
 
     private final Random random = new Random(20251110L);
@@ -94,7 +101,7 @@ public class DemoSeeder {
 
     public DemoSeeder(@ConfigProperty(name = "planner.seed-demo") boolean enabled, PasswordHasher hasher,
                       ActivityLog activity, Notifier notifier, BudgetAlerts budgetAlerts,
-                      InvoiceService invoices, InvoicePayments payments, Clock clock) {
+                      InvoiceService invoices, InvoicePayments payments, ChatAddresses chatAddresses, Clock clock) {
         this.enabled = enabled;
         this.hasher = hasher;
         this.activity = activity;
@@ -102,6 +109,7 @@ public class DemoSeeder {
         this.budgetAlerts = budgetAlerts;
         this.invoices = invoices;
         this.payments = payments;
+        this.chatAddresses = chatAddresses;
         this.clock = clock;
     }
 
@@ -134,6 +142,7 @@ public class DemoSeeder {
         createTimesheets();
         createInvoices();
         createConversation();
+        createChatChannel();
         createChecklists();
         // Whatever else the seeding notified people of (budget alerts, timesheets) is made up too.
         Notification.update("emailedAt = createdAt where organisationId = ?1 and emailedAt is null", org.id);
@@ -1017,6 +1026,24 @@ public class DemoSeeder {
         activity.record(org.id, acme.id, booking.id, samir.id, "task.status", "Moved Booking and payments to in progress");
         activity.record(org.id, acme.id, auth.id, maya, "comment.added", "Maya Collins commented on Accounts and sign-in");
         activity.record(org.id, null, null, maya, "timesheet.approved", "Approved timesheets for the week of " + WorkCalendar.weekStart(today).minusWeeks(2));
+    }
+
+    /**
+     * A channel to look at on the Settings page. It is paused, so nothing is ever sent: its
+     * address is the made-up one of Slack's documentation.
+     */
+    private void createChatChannel() {
+        ChatChannel channel = new ChatChannel();
+        channel.organisationId = org.id;
+        channel.kind = ChatKind.SLACK;
+        channel.name = "#acme-booking";
+        channel.address = chatAddresses.seal(URI.create("https://hooks.slack.com/services/" + "T00000000/B00000000/" + "X".repeat(24)));
+        channel.addressEnd = "XXXX";
+        channel.projectId = project("ACME-APP").id;
+        channel.events = EnumSet.of(ChatEvent.MILESTONE_REACHED, ChatEvent.SCHEDULE, ChatEvent.HOURS_BUDGET);
+        channel.active = false;
+        channel.createdAt = now.minusSeconds(30 * 86400L);
+        channel.persist();
     }
 
     // --- checklists ---------------------------------------------------------------------------

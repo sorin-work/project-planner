@@ -60,6 +60,8 @@ tags:
     description: Signing up, logging in and your own account.
   - name: Organisation
     description: Settings, members, invitations and the default rates per role.
+  - name: Chat channels
+    description: Channels of Slack, Mattermost or Discord that hear what happens.
   - name: Clients
     description: The clients that projects are done for.
   - name: Projects

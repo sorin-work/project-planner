@@ -1,6 +1,8 @@
 package com.projectplanner.seed;
 
 import com.projectplanner.auth.User;
+import com.projectplanner.chat.ChatChannel;
+import com.projectplanner.chat.ChatMessage;
 import com.projectplanner.notification.Notification;
 import com.projectplanner.notification.NotificationType;
 import com.projectplanner.org.Membership;
@@ -68,6 +70,10 @@ class DemoSeederTest {
             // Nothing seeded is left for the notification mail job, though some is unread.
             assertThat(Notification.count("organisationId = ?1 and emailedAt is null", membership.organisationId)).isZero();
             assertThat(Notification.count("organisationId = ?1 and readAt is null", membership.organisationId)).isPositive();
+            // The chat channel is there to be seen. Its address is made up, so it must never post.
+            List<ChatChannel> channels = ChatChannel.list("organisationId", membership.organisationId);
+            assertThat(channels).hasSize(1).allMatch(c -> !c.active);
+            assertThat(ChatMessage.count("channelId", channels.getFirst().id)).isZero();
             assertThat(Notification.count("organisationId = ?1 and type in ?2 and weekStart is null",
                     membership.organisationId, List.of(NotificationType.TIMESHEET_SUBMITTED, NotificationType.TIMESHEET_APPROVED,
                             NotificationType.TIMESHEET_REJECTED, NotificationType.TIMESHEET_REMINDER))).isZero();

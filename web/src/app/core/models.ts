@@ -776,6 +776,34 @@ export interface NotificationPreferences {
   preferences: NotificationPreference[];
 }
 
+export type ChatKind = 'SLACK' | 'MATTERMOST' | 'DISCORD';
+export type ChatEvent = 'TASK_DONE' | 'MILESTONE_REACHED' | 'SCHEDULE' | 'HOURS_BUDGET' | 'MONEY_BUDGET' | 'TIMESHEET_SUBMITTED';
+export type ChatFailure = 'REMOVED' | 'REFUSED' | 'RATE_LIMITED' | 'SERVER_ERROR' | 'UNREACHABLE' | 'UNREADABLE' | 'NOT_ALLOWED';
+
+/** A channel of a team chat that hears what happens. The address itself is never sent back. */
+export interface ChatChannel {
+  id: number;
+  kind: ChatKind;
+  name: string;
+  /** The last four characters of the address. */
+  addressEnd: string;
+  /** The one project it hears about; missing for all of them. */
+  projectId?: number;
+  projectName?: string;
+  events: ChatEvent[];
+  active: boolean;
+  lastSuccessAt?: string;
+  lastFailureAt?: string;
+  /** Why the last message did not arrive; missing when it did. */
+  lastFailure?: ChatFailure;
+}
+
+export interface ChatChannels {
+  /** The kinds of chat this server can post to. */
+  kinds: ChatKind[];
+  channels: ChatChannel[];
+}
+
 export type InvoiceKind = 'INVOICE' | 'CREDIT_NOTE';
 export type InvoiceStatus = 'DRAFT' | 'ISSUED';
 export type InvoiceGrouping = 'TASK' | 'PERSON';
