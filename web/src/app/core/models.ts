@@ -12,6 +12,8 @@ export interface ApiError {
   code: string;
   message: string;
   errors?: { field: string; message: string }[];
+  /** Only with two_factor_required: goes with the code to finish signing in. */
+  challenge?: string;
 }
 
 export interface User {
@@ -25,6 +27,24 @@ export interface AuthResponse {
   token: string;
   expiresAt: string;
   user: User;
+}
+
+export interface TwoFactorState {
+  on: boolean;
+  since?: string;
+  recoveryCodesLeft: number;
+}
+
+export interface TwoFactorSetup {
+  /** In base32, for typing it in. */
+  secret: string;
+  /** The otpauth:// address for the QR code. */
+  uri: string;
+}
+
+export interface TwoFactorOn {
+  session: AuthResponse;
+  recoveryCodes: string[];
 }
 
 export interface MembershipSummary {

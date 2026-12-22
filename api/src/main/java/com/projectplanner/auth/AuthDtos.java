@@ -6,8 +6,11 @@ import jakarta.validation.constraints.Size;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 
 import java.time.Instant;
+import java.util.List;
 
 public final class AuthDtos {
+
+    private static final String CODE = "The six digits the authenticator app shows, or one of the recovery codes. Each works once.";
 
     private AuthDtos() {
     }
@@ -35,6 +38,39 @@ public final class AuthDtos {
     }
 
     public record LoginRequest(@NotBlank @Email String email, @NotBlank String password) {
+    }
+
+    public record TwoFactorRequest(
+            @Schema(description = "The challenge from the two_factor_required answer of the login.") @NotBlank @Size(max = 1000) String challenge,
+            @Schema(description = CODE) @NotBlank @Size(max = 40) String code) {
+    }
+
+    public record TwoFactorSetupRequest(@NotBlank String password) {
+    }
+
+    public record TwoFactorConfirmation(
+            @NotBlank String password,
+            @Schema(description = CODE) @NotBlank @Size(max = 40) String code) {
+    }
+
+    public record TwoFactorState(
+            boolean on,
+            @Schema(description = "When it was turned on. Only when it is on.") Instant since,
+            @Schema(description = "How many recovery codes have not been used.") long recoveryCodesLeft) {
+    }
+
+    public record TwoFactorSetup(
+            @Schema(description = "The secret in base32, for an app that cannot read the QR code.") String secret,
+            @Schema(description = "The otpauth:// address to show as a QR code.") String uri) {
+    }
+
+    public record RecoveryCodes(
+            @Schema(description = "Ten codes that work once each. They are not shown again.") List<String> recoveryCodes) {
+    }
+
+    public record TwoFactorOn(
+            @Schema(description = "The token this session goes on with. Every other session has ended.") AuthResponse session,
+            @Schema(description = "Ten codes that work once each. They are not shown again.") List<String> recoveryCodes) {
     }
 
     public record ProfileRequest(@NotBlank @Size(max = 120) String name) {

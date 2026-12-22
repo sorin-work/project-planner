@@ -17,6 +17,10 @@ the point is knowing whether a project will land on time and on budget.
   further try from that address waits longer, up to five minutes. Other addresses are
   not held back, so somebody guessing never keeps the owner out, and a reset clears it. The app is served with a
   Content-Security-Policy. See [Sign-in limits and security headers](#sign-in-limits-and-security-headers).
+- **Two-factor sign-in**: anybody can turn on a second step in the settings. Signing in
+  then takes the password and a six-digit code from an authenticator app, set up with a QR
+  code that is drawn in the browser. Ten recovery codes, shown once, are for the day the
+  phone is gone. See [Two-factor sign-in](#two-factor-sign-in).
 - **Organisations and roles**: owners, managers, members and client viewers. Invite
   people by email; anyone who already has an account is added straight away, others
   join automatically when they sign up with the invited address. When the server
@@ -300,6 +304,8 @@ dependencies, so they are tested in isolation:
 | `PaymentRule`         | Whether an issued invoice is open, partly paid, paid, overdue or cancelled, and its due date |
 | `RateResolver`        | Picks the hourly rate for a piece of time                            |
 | `MentionParser`       | Finds @handles in comments (and ignores email addresses)             |
+| `Totp`                | The codes of an authenticator app (RFC 6238), a step of tolerance either way, each step once |
+| `SecretBox`           | Encrypts a secret the database has to keep, with a key derived from `JWT_SECRET` for one use |
 | `CsvWriter`           | RFC 4180 CSV that neutralises spreadsheet formulas                   |
 
 Rows are locked in one order everywhere, so that two writes at the same moment wait for
@@ -312,7 +318,8 @@ budget and schedule alerts look at the project in that same transaction.
 Authentication is stateless: `POST /api/auth/login` returns an HS256 JWT signed with
 `JWT_SECRET`, which the web app keeps in `localStorage` and sends as
 `Authorization: Bearer …`. Roles are per organisation, so they are looked up on each
-request rather than stored in the token.
+request rather than stored in the token. With two-factor sign-in the login answers with a
+challenge instead, and `POST /api/auth/two-factor` takes it and a code for the token.
 
 On the web side, `core/` holds the API clients, auth and the current-organisation
 context; `features/` has one folder per page; the timeline lives in
@@ -619,6 +626,54 @@ To check the headers of a running stack:
 curl -sI http://localhost:5191/ | grep -iE 'content-security|nosniff|referrer'
 ```
 
+## Two-factor sign-in
+
+Settings asks for the password, shows a new secret as a QR code and as text, and turns
+two-factor sign-in on once the app's first code was right. The QR code is drawn as SVG by
+an encoder of our own (`shared/qr.ts`), which is loaded when it is needed: the secret goes
+to no other server. Turning it on ends every other session, so that none is left that never
+showed a code. Turning it off, and making new recovery codes, takes the password and a code.
+
+- The codes are what every authenticator app makes: RFC 6238 with SHA-1, six digits and
+  thirty seconds. The code before and the one after the current are taken too, for a clock
+  that is a little off. A code works once, also when two requests bring it at the same
+  moment: it is checked with the account's row locked, and only a later one counts after it.
+- A right password answers `401 two_factor_required` with a `challenge`. It is good for
+  five minutes and only for `POST /api/auth/two-factor`. It is signed with a key of its
+  own and is no login token. A new password, or turning two-factor on or off, ends it.
+- A password reset does not go around it: the sign-in after the reset asks for a code. No
+  other way in does either. Signing up makes a new account, accepting an invitation needs
+  a session, and a change of password gives a new token only to a session that has shown a
+  code already.
+- Wrong codes count like wrong passwords for the account and address
+  (see [above](#sign-in-limits-and-security-headers)), and the right password in between
+  does not start the count again. There are only a million codes, so for these the whole
+  account waits as well: after twenty wrong ones, from wherever they come, each further
+  code waits up to five minutes. Only somebody who has the password gets that far. If that
+  is not you, set a new password. Until then a recovery code still gets you in, since those
+  are too long to guess and do not wait for that count. A reset does not clear it.
+- The secret is in the database encrypted (AES-GCM) with a key derived from `JWT_SECRET`,
+  so a dump alone holds no secret that works. Of a recovery code only the hash is kept.
+
+**Somebody lost the phone and the recovery codes.** Whoever runs the server makes sure that
+it is really them and turns it off in the database:
+
+```bash
+docker compose exec db psql -U planner -d planner -c "update users set totp_secret = null, totp_enabled_at = null, totp_last_step = null, token_version = token_version + 1 where email = 'person@example.com'"
+```
+
+It has to say `UPDATE 1`; the email is stored in lower case. The password alone signs them
+in then, every session from before has ended, and they can turn it on again with the new
+phone.
+
+**Changing `JWT_SECRET`** signs everybody out and breaks the links in mails that stop
+notifications, and the server can no longer read the secrets of two-factor sign-in. Codes of
+the app are then refused with `409 two_factor_key_lost`, which the sign-in page explains.
+Recovery codes still work: sign in with one, turn two-factor off with a second one, and turn
+it on again. For somebody who has none, use the statement above. The same goes for a dump
+that is restored on a server with another `JWT_SECRET`, so keep the secret with the backups,
+but not in the same place.
+
 ## Backup and restore
 
 Everything is in two volumes: `db-data` for the database and `attachments` for the files
@@ -839,7 +894,7 @@ npm start
 | `DATABASE_URL`         | `jdbc:postgresql://localhost:5451/planner`    | api     |
 | `DATABASE_USER`        | `planner`                                     | api     |
 | `DATABASE_PASSWORD`    | `planner`                                     | api     |
-| `JWT_SECRET`           | a development value (min. 32 bytes)           | api     |
+| `JWT_SECRET`           | a development value (min. 32 bytes), see [what changing it does](#two-factor-sign-in) | api |
 | `JWT_TTL`              | `P7D` (ISO-8601 duration)                     | api     |
 | `SEED_DEMO`            | `false` (`true` in compose)                   | api     |
 | `API_DOCS`             | `false` (`true` in `.env.example`)            | api     |
@@ -1077,6 +1132,9 @@ The rules that hold for every endpoint:
 - Login answers `429 too_many_attempts` after too many wrong passwords, with the
   seconds to wait in `Retry-After`, see
   [Sign-in limits](#sign-in-limits-and-security-headers).
+- For an account with two-factor sign-in, login answers `401 two_factor_required` with a
+  `challenge`, and `POST /api/auth/two-factor` takes that and a code, see
+  [Two-factor sign-in](#two-factor-sign-in).
 - Errors are JSON: `{ "status", "code", "message", "errors"? }`. The `code` is stable.
   The reference lists the codes of each endpoint and the ones that any endpoint can
   answer with.
