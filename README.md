@@ -92,6 +92,14 @@ the point is knowing whether a project will land on time and on budget.
   timeline (Gantt) with dependency arrows, the critical path, today line, collapsible
   phases and day/week/month zoom. Dependencies with a schedule issue are drawn red
   and dashed, and the toolbar counts the issues and lists them.
+- **Several tasks at once**: tick tasks in the list, one by one, a range with Shift or
+  all that are shown, and set their status, priority, phase or assignee, move them by
+  working days or delete them in one go, up to 200 at a time. Either all of them change
+  or none does. Tasks that are moved together keep their places relative to each other,
+  and what waits for them is pushed back once. Somebody who is given twenty tasks gets
+  one notification that says twenty. A filter that hides a ticked task unticks it, so
+  nothing is changed that is not on screen; only the subtasks of a deleted task go along
+  unseen, and the question before it counts them.
 - **Editing on the timeline**: drag a bar to move it, drag either end to change its
   start or due date, drag the dot after a bar onto another bar to make that one wait
   for it, and click an arrow to remove the link. After a link is dropped, a small menu
@@ -969,6 +977,11 @@ Everything works from the keyboard, and what changes out of sight is read out:
   changed text and Escape leaves it as it was; the focus goes back to the button.
 - **Search**: Ctrl+K (Cmd+K on a Mac) opens it as a modal dialog. The focus stays in it,
   and goes back where it was when it closes.
+- **Several tasks in the list**: every box is labelled with its task, and Shift with Space
+  takes a range as Shift with a click does. The number of ticked tasks is read out when it
+  changes, and so is what a change did. The change is picked first and sent with "Apply",
+  so going through a select with the arrow keys changes nothing. When the buttons go
+  because nothing is ticked any more, the focus stays on the bar.
 - **Board**: focus a card and press Alt with the arrow keys. Left and right change the
   status, up and down the place in the column. Each move is read out, and so is why a
   card did not move (it is at the edge, or only the team moves cards). Alt with an arrow
@@ -997,8 +1010,8 @@ Three specs check this in CI:
 - `a11y.spec.ts` renders every page inside the shell, with an API that answers from
   fixtures (`src/testing/fixtures.ts`), and runs axe over it (`src/testing/axe.ts`). It
   does the same with the search dialog open, the menu open and a timer running, the
-  mention suggestions open, a page whose data could not be loaded, and as a member and
-  a client viewer. The
+  mention suggestions open, tasks ticked in the list, a page whose data could not be
+  loaded, and as a member and a client viewer. The
   only rule that is off is colour contrast, because jsdom computes no colours.
 - `contrast.spec.ts` reads `styles.css`, works out every text colour against its
   background in the light and the dark theme, hover and focus states included, and holds
@@ -1035,7 +1048,8 @@ from Hibernate's statistics, which are on in the test profile, and each has a fi
 bound. A change that queries per row fails there instead of getting slow later. The
 project list is ten statements, one of them for the links behind its count of
 schedule issues. Approving five weeks at once reads as much as approving one, and only
-writes more: a notification and a line in the activity log for each week.
+writes more: a notification and a line in the activity log for each week. One change to
+eighty tasks at once sends as many statements as one to six.
 
 A restore that is never tested is not a backup, so CI also runs
 `scripts/check-restore.sh` once the images are built. It is the only check that starts
@@ -1210,6 +1224,19 @@ The start moves by that many working days and the due date keeps the task's leng
 working days, so a Thursday to Friday task shifted by 1 runs Friday to Monday. The
 result is not pulled onto a working day afterwards: a Monday start shifted by -1 is
 the Friday before.
+
+`POST /projects/{id}/tasks/bulk` takes `{ "taskIds": [...] }` with up to 200 ids and
+exactly one change: `status`, `priority`, `assigneeId` or `clearAssignee`, `phaseId` or
+`clearPhase`, `shiftDays`, or `delete`. None or more than one is `400 one_change`. It is
+one transaction under the project's row lock, so an id that is not in the project
+(`400 unknown_task`) leaves every task as it was. It answers with
+`{ changed, rescheduled, deleted, withoutDates }`: tasks that were like that already are
+not in `changed` and get no new `updatedAt`. With `shiftDays` all the chosen tasks move
+first, a parent and its subtask once each, and then the rest of the plan is pushed once.
+A chosen task is never pushed on top of its move. When the plan then contradicts itself,
+because a task between two chosen ones stayed behind on a move to an earlier day, that is a
+schedule issue, as when one task is moved in front of what it waits for. A chosen
+parent does not move or change its subtasks along, except that they are deleted with it.
 
 `POST /projects/{id}/duplicate` copies the plan of a project into a new one and answers
 with it (`201`, status `PLANNED`). It is for owners and managers who can see the source.

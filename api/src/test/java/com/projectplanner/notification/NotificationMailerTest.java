@@ -94,6 +94,19 @@ class NotificationMailerTest {
     }
 
     @Test
+    void severalTasksAssignedAtOnceAreOneNotificationAboutTheProject() {
+        Team team = team();
+        long second = Api.createTask(team.owner(), team.projectId(), Map.of("title", "Secret second task"));
+        team.owner().as().body(Map.of("taskIds", List.of(team.taskId(), second), "assigneeId", team.member().userId()))
+                .post("/api/projects/" + team.projectId() + "/tasks/bulk").then().statusCode(200);
+
+        assertThat(mailer.run()).isEqualTo(1);
+        Mail mail = only(team.member().email());
+        assertThat(mail.getText()).contains("Tasks were assigned to you.")
+                .contains("http://planner.test/projects/" + team.projectId() + "/overview").doesNotContain("Secret");
+    }
+
+    @Test
     void aPersonsNotificationsGoOutInOneMailWithFixedWordsAndLinks() {
         Team team = team();
         assign(team);

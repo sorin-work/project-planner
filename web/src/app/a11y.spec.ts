@@ -96,6 +96,15 @@ describe('accessibility of the states that open, fail and change', () => {
     await expectNoAxeViolations(el);
   }, 20_000);
 
+  it('finds nothing wrong with several tasks ticked in the list', async () => {
+    const { harness } = await render('/projects/7/list');
+    const el = harness.fixture.nativeElement as HTMLElement;
+    el.querySelectorAll<HTMLInputElement>('.task-pick').forEach((box) => box.click());
+    await harness.fixture.whenStable();
+    expect(el.querySelector('.bulk-bar form')).not.toBeNull();
+    await expectNoAxeViolations(el);
+  }, 20_000);
+
   it('finds nothing wrong where a page could not be loaded', async () => {
     const failed: FakeRoute = { path: /^\/orgs\/3\/projects$/, error: { status: 503, code: 'unavailable', message: 'The server is busy.' } };
     const { harness } = await render('/projects', true, [], [failed]);

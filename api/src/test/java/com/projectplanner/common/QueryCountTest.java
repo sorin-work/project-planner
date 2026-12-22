@@ -156,6 +156,58 @@ class QueryCountTest {
     }
 
     @Test
+    void changingManyTasksAtOnceSendsAsManyStatementsAsChangingAFew() {
+        Account owner = Api.signup("Mass Owner");
+        Account member = Api.signup("Mass Member");
+        Api.addMember(owner, member, "MEMBER");
+        long few = Api.createProject(owner, "FEW");
+        long many = Api.createProject(owner, "MANY");
+        java.util.List<Map<String, Object>> changes = java.util.List.of(Map.of("status", "IN_PROGRESS"),
+                Map.of("assigneeId", member.userId()), Map.of("priority", "HIGH"), Map.of("phaseId", 0), Map.of("shiftDays", 5),
+                Map.of("delete", true));
+        long[] ofFew = bulkStatements(owner, few, 3, changes);
+        long[] ofMany = bulkStatements(owner, many, 40, changes);
+
+        // Hibernate sends the updates of all tasks as one prepared statement, in batches.
+        assertThat(ofMany).isEqualTo(ofFew);
+        // A move answers with two lists of tasks, the moved and the pushed ones, each with its checklists in one query.
+        for (long statements : ofMany) {
+            assertThat(statements).isLessThanOrEqualTo(26);
+        }
+    }
+
+    /**
+     * What each change sends for {@code n} tasks with a subtask each, where every second one waits
+     * for the one before it and one outside the selection waits for each of those.
+     */
+    private long[] bulkStatements(Account owner, long projectId, int n, java.util.List<Map<String, Object>> changes) {
+        Number phaseId = owner.as().body(Map.of("name", "Phase")).post("/api/projects/" + projectId + "/phases").then().statusCode(201)
+                .extract().path("id");
+        java.util.List<Long> ids = new java.util.ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            long first = Api.createTask(owner, projectId, Map.of("title", "First " + i, "startDate", "2026-03-02", "dueDate", "2026-03-03"));
+            long second = Api.createTask(owner, projectId, Map.of("title", "Second " + i, "startDate", "2026-03-04", "dueDate", "2026-03-05"));
+            long outside = Api.createTask(owner, projectId, Map.of("title", "Outside " + i, "startDate", "2026-03-06", "dueDate", "2026-03-06"));
+            Api.createTask(owner, projectId, Map.of("title", "Part " + i, "parentId", first));
+            owner.as().body(Map.of("predecessorId", first)).post("/api/tasks/" + second + "/dependencies").then().statusCode(201);
+            owner.as().body(Map.of("predecessorId", second)).post("/api/tasks/" + outside + "/dependencies").then().statusCode(201);
+            ids.add(first);
+            ids.add(second);
+        }
+        Statistics statistics = sessionFactory.getStatistics();
+        long[] counts = new long[changes.size()];
+        for (int i = 0; i < counts.length; i++) {
+            Map<String, Object> body = new java.util.HashMap<>(changes.get(i));
+            body.put("taskIds", ids);
+            body.computeIfPresent("phaseId", (key, value) -> phaseId);
+            statistics.clear();
+            owner.as().body(body).post("/api/projects/" + projectId + "/tasks/bulk").then().statusCode(200);
+            counts[i] = statistics.getPrepareStatementCount();
+        }
+        return counts;
+    }
+
+    @Test
     void theLeadsOfTheListAreOneStatementForAllOfThem() {
         Account owner = Api.signup("Lee Lead");
         Account member = Api.signup("Lee Member");

@@ -1995,6 +1995,22 @@ kbd {
   width: 12rem;
 }
 
+.bulk-bar form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.bulk-bar input[type='number'] {
+  width: 6.5rem;
+}
+
+.task-pick {
+  margin-right: 0.4rem;
+  vertical-align: middle;
+}
+
 tr.context-row > td {
   color: var(--muted);
 }
