@@ -104,6 +104,11 @@ public class OrgResource {
         if (request.autoReminders() != null) {
             org.autoReminders = request.autoReminders();
         }
+        if (request.clearPaymentTerms()) {
+            org.paymentTermsDays = null;
+        } else if (request.paymentTermsDays() != null) {
+            org.paymentTermsDays = request.paymentTermsDays();
+        }
         if (request.defaultHourlyRate() != null) {
             // The settings page always sends the rate, so only a different one counts as a change.
             boolean changed = !sameRate(org.defaultHourlyRate, request.defaultHourlyRate());

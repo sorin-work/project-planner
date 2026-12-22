@@ -10,6 +10,7 @@ import com.projectplanner.invoice.InvoiceDtos.InvoiceResponse;
 import com.projectplanner.invoice.InvoiceDtos.InvoiceSummary;
 import com.projectplanner.invoice.InvoiceDtos.LeftOut;
 import com.projectplanner.invoice.InvoiceDtos.LineResponse;
+import com.projectplanner.invoice.InvoiceDtos.PaymentResponse;
 import com.projectplanner.org.Membership;
 import com.projectplanner.org.Organisation;
 import com.projectplanner.org.RateBook;
@@ -23,6 +24,7 @@ import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -56,10 +58,12 @@ public class InvoiceService {
 
     private final ActivityLog activity;
     private final Clock clock;
+    private final InvoicePayments payments;
 
-    public InvoiceService(ActivityLog activity, Clock clock) {
+    public InvoiceService(ActivityLog activity, Clock clock, InvoicePayments payments) {
         this.activity = activity;
         this.clock = clock;
+        this.payments = payments;
     }
 
     /** A project that does not fit an invoice built from hours: a money budget and no hourly rate. */
@@ -166,8 +170,13 @@ public class InvoiceService {
     }
 
     public InvoiceResponse change(Membership me, long invoiceId, DraftChange change) {
-        lockOrganisation(me.organisationId);
+        Organisation org = lockOrganisation(me.organisationId);
         Invoice invoice = draftOf(me, invoiceId);
+        if (change.clearDueOn()) {
+            invoice.dueOn = null;
+        } else if (change.dueOn() != null) {
+            invoice.dueOn = InvoicePayments.typedDueDate(change.dueOn(), org.today(clock));
+        }
         if (change.taxRatePercent() != null) {
             invoice.taxRateBp = InvoiceMath.basisPoints(change.taxRatePercent());
         }
@@ -215,6 +224,7 @@ public class InvoiceService {
         if (lines.isEmpty()) {
             throw ApiException.conflict("empty_invoice", "A draft without lines can't be issued. Delete it instead.");
         }
+        invoice.dueOn = InvoicePayments.dueDateAtIssue(org, invoice, org.today(clock));
         invoice.number = nextNumber(org.id);
         invoice.status = InvoiceStatus.ISSUED;
         invoice.issuedAt = Instant.now(clock);
@@ -289,8 +299,14 @@ public class InvoiceService {
         List<Invoice> invoices = Invoice.list("organisationId = ?1 order by createdAt desc, id desc", organisationId);
         Map<Long, Long> creditedBy = new HashMap<>();
         invoices.stream().filter(i -> i.creditsInvoiceId != null).forEach(i -> creditedBy.put(i.creditsInvoiceId, i.id));
-        return invoices.stream().map(i -> new InvoiceSummary(i.id, i.kind, i.status, i.number, i.clientId, i.clientName,
-                i.periodFrom, i.periodTo, i.currency, i.totalCents, i.issuedAt, i.creditsInvoiceId, creditedBy.get(i.id))).toList();
+        LocalDate today = Organisation.<Organisation>findById(organisationId).today(clock);
+        Map<Long, Long> paid = InvoicePayments.paidByInvoice(organisationId);
+        return invoices.stream().map(i -> {
+            var standing = InvoicePayments.standing(i, paid.getOrDefault(i.id, 0L), creditedBy.containsKey(i.id), today);
+            return new InvoiceSummary(i.id, i.kind, i.status, i.number, i.clientId, i.clientName, i.periodFrom, i.periodTo,
+                    i.currency, i.totalCents, i.issuedAt, i.creditsInvoiceId, creditedBy.get(i.id), i.dueOn, standing.state(),
+                    standing.paidCents(), standing.openCents(), standing.toPayBackCents());
+        }).toList();
     }
 
     public List<InvoiceLine> linesOf(long invoiceId) {
@@ -352,10 +368,18 @@ public class InvoiceService {
     InvoiceResponse response(Invoice i, List<InvoiceLine> lines, List<LeftOut> leftOut) {
         Invoice credit = i.kind == InvoiceKind.INVOICE ? Invoice.<Invoice>find("creditsInvoiceId", i.id).firstResult() : null;
         Invoice credited = i.creditsInvoiceId == null ? null : Invoice.findById(i.creditsInvoiceId);
+        Organisation org = Organisation.findById(i.organisationId);
+        List<PaymentResponse> paid = payments.of(i.id);
+        var standing = InvoicePayments.standing(i, paid.stream().mapToLong(PaymentResponse::amountCents).sum(), credit != null,
+                org.today(clock));
+        boolean byTerms = i.status == InvoiceStatus.DRAFT && i.dueOn == null;
         return new InvoiceResponse(i.id, i.kind, i.status, i.number, i.clientId, i.clientName, i.periodFrom, i.periodTo, i.currency,
                 i.groupBy, BigDecimal.valueOf(i.taxRateBp, 2), i.subtotalCents, i.taxCents, i.totalCents, i.notes, i.createdAt,
                 i.issuedAt, i.creditsInvoiceId, credited == null ? null : credited.number, credit == null ? null : credit.id,
                 credit == null ? null : credit.number,
-                lines.stream().map(LineResponse::of).toList(), leftOut.isEmpty() ? null : leftOut);
+                lines.stream().map(LineResponse::of).toList(), leftOut.isEmpty() ? null : leftOut,
+                i.issuedAt == null ? null : LocalDate.ofInstant(i.issuedAt, org.zone()), i.dueOn,
+                byTerms ? InvoicePayments.terms(org, i) : null, standing.state(), standing.paidCents(), standing.openCents(),
+                credited == null ? standing.toPayBackCents() : InvoicePayments.paid(credited.id), paid);
     }
 }

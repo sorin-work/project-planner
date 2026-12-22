@@ -77,4 +77,12 @@ public class Invoice extends PanacheEntityBase {
 
     @Column(name = "issued_at")
     public Instant issuedAt;
+
+    /** Fixed when it is issued. On a draft, a date somebody typed. Null is no due date, or on a draft the terms'. */
+    @Column(name = "due_on")
+    public LocalDate dueOn;
+
+    /** The owners and managers were told that it is overdue. */
+    @Column(name = "overdue_announced", nullable = false)
+    public boolean overdueAnnounced;
 }
