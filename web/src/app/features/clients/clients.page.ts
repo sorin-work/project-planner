@@ -43,6 +43,10 @@ import { OrgContext } from '../../core/org-context.service';
           <div class="field span-2"><label for="c-name">Name</label><input id="c-name" name="name" [(ngModel)]="form.name" required /></div>
           <div class="field"><label for="c-contact">Contact</label><input id="c-contact" name="contact" [(ngModel)]="form.contactName" /></div>
           <div class="field"><label for="c-email">Email</label><input id="c-email" name="email" type="email" [(ngModel)]="form.contactEmail" /></div>
+          <div class="field span-2"><label for="c-terms">Payment terms (days)</label>
+            <input id="c-terms" name="terms" type="number" min="0" max="365" step="1" aria-describedby="c-terms-hint"
+              [(ngModel)]="form.paymentTermsDays" />
+            <p id="c-terms-hint" class="muted small">From issuing an invoice to its due date. Empty: the organisation's terms.</p></div>
           <div class="field span-2"><label for="c-notes">Notes</label><textarea id="c-notes" name="notes" rows="3" [(ngModel)]="form.notes"></textarea></div>
           @if (editingId()) {
             <label class="span-2 checkbox"><input type="checkbox" name="archived" [(ngModel)]="form.archived" /> Archived</label>
@@ -90,6 +94,7 @@ export class ClientsPage {
       contactEmail: client.contactEmail ?? '',
       notes: client.notes ?? '',
       archived: client.archived,
+      paymentTermsDays: client.paymentTermsDays ?? null,
     };
   }
 
@@ -123,6 +128,6 @@ export class ClientsPage {
   }
 }
 
-function blank() {
-  return { name: '', contactName: '', contactEmail: '', notes: '', archived: false };
+function blank(): Required<ClientInput> {
+  return { name: '', contactName: '', contactEmail: '', notes: '', archived: false, paymentTermsDays: null };
 }

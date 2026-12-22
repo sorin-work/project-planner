@@ -48,6 +48,8 @@ export interface Organisation {
   role: Role;
   /** Last week's missing timesheets are chased on the first working day of the week. */
   autoReminders: boolean;
+  /** Days from issuing an invoice to its due date. For owners and managers, and only when there are any. */
+  paymentTermsDays?: number | null;
 }
 
 export interface Member {
@@ -100,6 +102,8 @@ export interface Client {
   notes?: string;
   archived: boolean;
   projectCount: number;
+  /** The client's own payment terms in days, which win over the organisation's. For owners and managers. */
+  paymentTermsDays?: number | null;
 }
 
 export interface Project {
@@ -435,6 +439,8 @@ export interface Notification {
   taskId?: number;
   /** Monday of the week a timesheet notification is about. */
   weekStart?: string;
+  /** The invoice it is about. */
+  invoiceId?: number;
   read: boolean;
   createdAt: string;
 }
@@ -687,6 +693,7 @@ export type NotificationType =
   | 'TIMESHEET_REMINDER'
   | 'BUDGET_ALERT'
   | 'SCHEDULE_ALERT'
+  | 'INVOICE_OVERDUE'
   /** Mail only: on (EMAIL) or OFF, never a notification in the app. */
   | 'DAILY_SUMMARY';
 
@@ -735,6 +742,18 @@ export interface ChatChannels {
 export type InvoiceKind = 'INVOICE' | 'CREDIT_NOTE';
 export type InvoiceStatus = 'DRAFT' | 'ISSUED';
 export type InvoiceGrouping = 'TASK' | 'PERSON';
+/** Where an issued invoice stands. Past its due date and paid in part is OVERDUE. */
+export type PaymentState = 'OPEN' | 'PARTLY_PAID' | 'PAID' | 'OVERDUE' | 'CANCELLED';
+
+/** Money that arrived for an invoice, in cents of its currency. */
+export interface InvoicePayment {
+  id: number;
+  amountCents: number;
+  paidOn: string;
+  note?: string;
+  recordedByName?: string;
+  createdAt: string;
+}
 
 /** One line of an invoice. Amounts are in cents of the invoice's currency. */
 export interface InvoiceLine {
@@ -780,9 +799,26 @@ export interface Invoice {
   lines: InvoiceLine[];
   /** Projects of the client that a new draft left out, such as fixed price ones. */
   leftOut?: { projectId: number; projectName: string; reason: string }[];
+  /** The day it was issued, in the organisation's time zone. */
+  issuedOn?: string;
+  /** Fixed when it is issued. On a draft only there when somebody typed it. */
+  dueOn?: string;
+  /** On a draft without a due date: the terms that would give it one. */
+  paymentTermsDays?: number;
+  /** For an issued invoice, not for a draft or a credit note. */
+  state?: PaymentState;
+  paidCents: number;
+  openCents: number;
+  /** What was paid on a cancelled invoice. A credit note has that of the invoice it cancels. */
+  toPayBackCents: number;
+  /** In the order the money arrived. */
+  payments: InvoicePayment[];
 }
 
-export type InvoiceSummary = Omit<Invoice, 'lines' | 'leftOut' | 'groupBy' | 'taxRatePercent' | 'subtotalCents' | 'taxCents' | 'notes' | 'createdAt'>;
+export type InvoiceSummary = Omit<
+  Invoice,
+  'lines' | 'leftOut' | 'groupBy' | 'taxRatePercent' | 'subtotalCents' | 'taxCents' | 'notes' | 'createdAt' | 'issuedOn' | 'paymentTermsDays' | 'payments'
+>;
 
 export interface InvoiceDraftInput {
   clientId: number;
