@@ -76,6 +76,20 @@ class QueryCountTest {
     }
 
     @Test
+    void thePortfolioDoesNotGrowWithTheProjects() {
+        // The session check, the caller, the projects, their tasks (once, for the health and for the
+        // dates), the organisation, the rates (three), the holidays, the time and the clients. With a
+        // lead on any of them one more, as in the list.
+        for (Account who : java.util.List.of(org.owner(), org.members().getFirst(), org.clientViewer())) {
+            assertThat(statements(who, r -> r.get(orgPath("/portfolio")))).isLessThanOrEqualTo(11);
+        }
+        Account small = Api.signup("Pia Small");
+        Api.createProject(small, "ONE", Api.createClient(small, "Small client"));
+        assertThat(statements(small, r -> r.get("/api/orgs/" + small.orgId() + "/portfolio")))
+                .isEqualTo(statements(org.owner(), r -> r.get(orgPath("/portfolio"))));
+    }
+
+    @Test
     void theDashboardDoesNotGrowWithTheProjects() {
         // 24 since the missing timesheets count capacity per week: the time off of last week is one more.
         assertThat(statements(org.owner(), r -> r.get(orgPath("/dashboard")))).isLessThanOrEqualTo(24);
