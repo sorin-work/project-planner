@@ -60,6 +60,9 @@
         }
       </select>
 
+      <span class="label">Labels</span>
+      <app-task-labels [taskId]="t.id" />
+
       @if (!t.milestone) {
         <label for="tp-start">Start</label>
         <input id="tp-start" type="date" [disabled]="!canEdit()" [value]="t.startDate ?? ''" (change)="setStart($any($event.target).value)" />

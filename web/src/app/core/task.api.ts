@@ -15,6 +15,7 @@ export interface NewTask {
   dueDate?: string | null;
   assigneeId?: number | null;
   milestone?: boolean;
+  labelIds?: number[];
 }
 
 export interface TaskPatch {
@@ -32,6 +33,8 @@ export interface TaskPatch {
   clearAssignee?: boolean;
   milestone?: boolean;
   position?: number;
+  /** All the labels the task has from now on. Left out, they stay as they are. */
+  labelIds?: number[];
 }
 
 @Injectable({ providedIn: 'root' })
