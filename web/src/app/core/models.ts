@@ -12,6 +12,8 @@ export interface ApiError {
   code: string;
   message: string;
   errors?: { field: string; message: string }[];
+  /** Only with two_factor_required: goes with the code to finish signing in. */
+  challenge?: string;
 }
 
 export interface User {
@@ -25,6 +27,24 @@ export interface AuthResponse {
   token: string;
   expiresAt: string;
   user: User;
+}
+
+export interface TwoFactorState {
+  on: boolean;
+  since?: string;
+  recoveryCodesLeft: number;
+}
+
+export interface TwoFactorSetup {
+  /** In base32, for typing it in. */
+  secret: string;
+  /** The otpauth:// address for the QR code. */
+  uri: string;
+}
+
+export interface TwoFactorOn {
+  session: AuthResponse;
+  recoveryCodes: string[];
 }
 
 export interface MembershipSummary {
@@ -324,6 +344,21 @@ export interface Dependency {
   type: DependencyType;
 }
 
+export type LabelColor = 'GREY' | 'RED' | 'ORANGE' | 'GREEN' | 'TEAL' | 'BLUE' | 'PURPLE' | 'PINK';
+
+/** A label as a task carries it. */
+export interface TaskLabel {
+  id: number;
+  name: string;
+  color: LabelColor;
+}
+
+/** A label in the organisation's list. */
+export interface Label extends TaskLabel {
+  /** On how many tasks it is, in all projects. */
+  taskCount: number;
+}
+
 export interface Task {
   id: number;
   projectId: number;
@@ -345,12 +380,40 @@ export interface Task {
   updatedAt: string;
   predecessors: Dependency[];
   subtaskCount: number;
+  /** How many items of the checklist are ticked, out of checklistTotal. The API always sends both. */
+  checklistDone?: number;
+  checklistTotal?: number;
   loggedHours: number;
+  /** By name. Missing when the task has none. */
+  labels?: TaskLabel[];
+}
+
+/** One line of a task's checklist. Who ticked it and when are only there while it is done. */
+export interface ChecklistItem {
+  id: number;
+  taskId: number;
+  text: string;
+  done: boolean;
+  doneById?: number;
+  doneByName?: string;
+  doneAt?: string;
 }
 
 export interface TaskChange {
   task: Task;
   rescheduled: Task[];
+}
+
+/** What one change to several tasks did. */
+export interface BulkTaskChange {
+  /** The chosen tasks that are different now, without the ones that were like that already. */
+  changed: Task[];
+  /** Tasks that were not chosen and were pushed back because they wait for one that was. */
+  rescheduled: Task[];
+  /** Ids, those of the subtasks that went along included. */
+  deleted: number[];
+  /** Chosen tasks that could not be moved because they have no dates. */
+  withoutDates: { id: number; title: string }[];
 }
 
 export interface TaskTiming {
@@ -415,6 +478,8 @@ export interface BudgetView {
   spentAmount?: number;
   remainingAmount?: number;
   amountBurnPct?: number;
+  /** The billable expenses in spentAmount. */
+  expenseAmount?: number;
 }
 
 export interface OverdueTask {
@@ -749,6 +814,34 @@ export interface NotificationPreferences {
   preferences: NotificationPreference[];
 }
 
+export type ChatKind = 'SLACK' | 'MATTERMOST' | 'DISCORD';
+export type ChatEvent = 'TASK_DONE' | 'MILESTONE_REACHED' | 'SCHEDULE' | 'HOURS_BUDGET' | 'MONEY_BUDGET' | 'TIMESHEET_SUBMITTED';
+export type ChatFailure = 'REMOVED' | 'REFUSED' | 'RATE_LIMITED' | 'SERVER_ERROR' | 'UNREACHABLE' | 'UNREADABLE' | 'NOT_ALLOWED';
+
+/** A channel of a team chat that hears what happens. The address itself is never sent back. */
+export interface ChatChannel {
+  id: number;
+  kind: ChatKind;
+  name: string;
+  /** The last four characters of the address. */
+  addressEnd: string;
+  /** The one project it hears about; missing for all of them. */
+  projectId?: number;
+  projectName?: string;
+  events: ChatEvent[];
+  active: boolean;
+  lastSuccessAt?: string;
+  lastFailureAt?: string;
+  /** Why the last message did not arrive; missing when it did. */
+  lastFailure?: ChatFailure;
+}
+
+export interface ChatChannels {
+  /** The kinds of chat this server can post to. */
+  kinds: ChatKind[];
+  channels: ChatChannel[];
+}
+
 export type InvoiceKind = 'INVOICE' | 'CREDIT_NOTE';
 export type InvoiceStatus = 'DRAFT' | 'ISSUED';
 export type InvoiceGrouping = 'TASK' | 'PERSON';
@@ -765,17 +858,19 @@ export interface InvoicePayment {
   createdAt: string;
 }
 
-/** One line of an invoice. Amounts are in cents of the invoice's currency. */
+/** One line of an invoice: time, with minutes and a rate, or an expense, with its day. Amounts are in cents of the invoice's currency. */
 export interface InvoiceLine {
   id: number;
   position: number;
+  kind: 'TIME' | 'EXPENSE';
   projectId?: number;
   projectName: string;
   taskTitle?: string;
   personName?: string;
   description: string;
-  minutes: number;
-  rateCents: number;
+  date?: string;
+  minutes?: number;
+  rateCents?: number;
   amountCents: number;
 }
 
@@ -837,4 +932,31 @@ export interface InvoiceDraftInput {
   groupBy: InvoiceGrouping;
   taxRatePercent: number;
   notes?: string;
+}
+
+export type ExpenseCategory = 'TRAVEL' | 'ACCOMMODATION' | 'MEALS' | 'LICENCES' | 'SOFTWARE' | 'MATERIALS' | 'SUPPLIERS' | 'OTHER';
+
+/** Money spent on a project, in cents of the organisation's currency. */
+export interface Expense {
+  id: number;
+  projectId: number;
+  userId: number;
+  userName: string;
+  date: string;
+  category: ExpenseCategory;
+  description: string;
+  amountCents: number;
+  billable: boolean;
+  /** On an invoice or a draft: it can't be changed or deleted. */
+  invoiced: boolean;
+}
+
+export interface ExpenseInput {
+  date: string;
+  category: ExpenseCategory;
+  description: string;
+  amountCents: number;
+  billable: boolean;
+  /** Whose it is, for owners and managers, when it is added. Left out, it is your own. */
+  userId?: number;
 }

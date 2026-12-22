@@ -14,13 +14,15 @@ import { TimerService } from '../time/timer.service';
 import { CommentBox } from './comment-box';
 import { ProjectStore } from './project.store';
 import { TaskAttachments } from './task-attachments';
+import { TaskChecklist } from './task-checklist';
+import { TaskLabels } from './task-labels';
 import { baselineLabel } from './baseline-text';
 import { DEPENDENCY_TYPES, dependencyPhrase } from './dependency-text';
 import { floatText, issueText, linkIssue, linkNote, moveCost, moveTo } from './schedule-issues';
 
 @Component({
   selector: 'app-task-panel',
-  imports: [FormsModule, CommentBox, TaskAttachments, Announce],
+  imports: [FormsModule, CommentBox, TaskAttachments, TaskChecklist, TaskLabels, Announce],
   templateUrl: './task-panel.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

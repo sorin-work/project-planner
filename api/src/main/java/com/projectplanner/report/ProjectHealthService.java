@@ -3,6 +3,7 @@ package com.projectplanner.report;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.projectplanner.calendar.OrgCalendars;
 import com.projectplanner.common.ApiDocs;
+import com.projectplanner.expense.Expense;
 import com.projectplanner.org.Membership;
 import com.projectplanner.org.Organisation;
 import com.projectplanner.org.RateBook;
@@ -66,11 +67,19 @@ public class ProjectHealthService {
     /**
      * Progress, overdue days and the end variance are counted in the organisation's working days.
      * Without {@code links} the schedule issues are not counted.
+     *
+     * <p>The status of a project with a money budget and no hours budget goes by its money burn.
+     * For a reader who does not see money that burn is the one of the time alone: somebody who
+     * adds an expense and watches at which amount the status turns would otherwise learn what
+     * the others spent. For the same reason the schedule alerts, which a member who leads the
+     * project gets, never go by expenses. The managers hear of those from the budget alerts.
      */
     private ProjectHealth health(Project project, Membership viewer, WorkCalendar calendar, LocalDate today, List<Task> tasks,
                                  Budget budget, List<Link> links) {
         Progress progress = new ProgressCalculator(calendar).calculate(tasks.stream().map(ProjectHealthService::facts).toList(), today);
-        HealthStatus status = HealthStatus.of(progress, budget, project.status == ProjectStatus.DONE, started(project, tasks, today));
+        boolean money = viewer.role.canManage();
+        HealthStatus status = HealthStatus.of(progress, money ? budget : budget.timeOnly(), project.status == ProjectStatus.DONE,
+                started(project, tasks, today));
 
         List<OverdueTask> overdue = tasks.stream()
                 .filter(t -> !t.isDone() && t.dueDate != null && t.dueDate.isBefore(today))
@@ -86,11 +95,11 @@ public class ProjectHealthService {
                     ? calendar.workingDaysBetween(plannedEnd.plusDays(1), forecastEnd)
                     : -calendar.workingDaysBetween(forecastEnd.plusDays(1), plannedEnd));
 
-        boolean money = viewer.role.canManage();
         BudgetView budgetView = new BudgetView(budget.budgetHours(), budget.loggedHours(), budget.billableHours(),
                 budget.nonBillableHours(), budget.remainingHours(), budget.hoursBurnPct(),
                 money ? budget.budgetAmount() : null, money ? budget.spentAmount() : null,
-                money ? budget.remainingAmount() : null, money ? budget.amountBurnPct() : null);
+                money ? budget.remainingAmount() : null, money ? budget.amountBurnPct() : null,
+                money ? budget.expenseAmount() : null);
         Integer scheduleIssues = links == null ? null : ScheduleIssues.check(calendar, tasks, links, project.endDate).size();
         return new ProjectHealth(project.id, status, today, progress, budgetView, overdue, plannedEnd, forecastEnd, endVarianceDays,
                 scheduleIssues);
@@ -99,9 +108,9 @@ public class ProjectHealthService {
     /**
      * The summary of each project of one organisation, for a list, with a fixed number of
      * queries however many projects there are: the organisation, one for the tasks of all of
-     * them, the rates once, the holidays once, and one grouped query for their time. With
-     * {@code scheduleIssues} the issues of each plan are counted as well, from one more
-     * query for the links of all of them.
+     * them, the rates once, the holidays once, and one grouped query each for their time and
+     * their expenses. With {@code scheduleIssues} the issues of each plan are counted as well,
+     * from one more query for the links of all of them.
      */
     public Map<Long, HealthSummary> summaries(long organisationId, List<Project> projects, Membership viewer,
                                               boolean scheduleIssues) {
@@ -154,14 +163,15 @@ public class ProjectHealthService {
     /**
      * Hours and money burned on a project. The entries are grouped in the database by
      * person, billable flag and length, with a count: that is all the calculator needs, and
-     * it keeps the rounding per entry. Without {@code rates} nothing has a price, which is
-     * enough for a project without a money budget.
+     * it keeps the rounding per entry. Billable expenses are added to the money. Without
+     * {@code rates} nothing has a price and the expenses are not read either, which is enough
+     * for a project without a money budget.
      */
     Budget budget(Project project, RateBook rates) {
         return budgets(List.of(project), rates).get(project.id);
     }
 
-    /** The same for several projects of one organisation, in one grouped query. */
+    /** The same for several projects of one organisation, in one grouped query for the time and one for the expenses. */
     Map<Long, Budget> budgets(List<Project> projects, RateBook rates) {
         if (projects.isEmpty()) {
             return Map.of();
@@ -182,9 +192,11 @@ public class ProjectHealthService {
                     entries.get(project.id).add(new TimeFacts(((Number) r[3]).longValue(), (Boolean) r[2],
                             rates == null ? null : rates.rate(project.hourlyRate, (Long) r[1]), ((Number) r[4]).longValue()));
                 });
+        Map<Long, Long> expenses = rates == null ? Map.of() : Expense.billableCents(byId.keySet());
         Map<Long, Budget> budgets = new HashMap<>();
         for (Project project : projects) {
-            budgets.put(project.id, budgetCalculator.calculate(project.budgetHours, project.budgetAmount, entries.get(project.id)));
+            budgets.put(project.id, budgetCalculator.calculate(project.budgetHours, project.budgetAmount,
+                    expenses.getOrDefault(project.id, 0L), entries.get(project.id)));
         }
         return budgets;
     }
@@ -212,9 +224,10 @@ public class ProjectHealthService {
     public record BudgetView(BigDecimal budgetHours, BigDecimal loggedHours, BigDecimal billableHours,
                              BigDecimal nonBillableHours, BigDecimal remainingHours, Double hoursBurnPct,
                              @Schema(description = ApiDocs.MANAGERS_ONLY) BigDecimal budgetAmount,
-                             @Schema(description = "Billable time at each person's rate. " + ApiDocs.MANAGERS_ONLY) BigDecimal spentAmount,
+                             @Schema(description = "Billable time at each person's rate, and billable expenses. " + ApiDocs.MANAGERS_ONLY) BigDecimal spentAmount,
                              @Schema(description = ApiDocs.MANAGERS_ONLY) BigDecimal remainingAmount,
-                             @Schema(description = ApiDocs.MANAGERS_ONLY) Double amountBurnPct) {
+                             @Schema(description = ApiDocs.MANAGERS_ONLY) Double amountBurnPct,
+                             @Schema(description = "The billable expenses in spentAmount. " + ApiDocs.MANAGERS_ONLY) BigDecimal expenseAmount) {
     }
 
     /**

@@ -4,6 +4,8 @@ import com.projectplanner.support.Api;
 import com.projectplanner.support.Api.Account;
 import com.projectplanner.support.LargeOrganisation;
 import com.projectplanner.support.LargeOrganisation.Org;
+import com.projectplanner.task.Task;
+import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.specification.RequestSpecification;
 import jakarta.inject.Inject;
@@ -18,6 +20,7 @@ import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.both;
+import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.lessThan;
 
@@ -30,7 +33,7 @@ import static org.hamcrest.Matchers.lessThan;
  * <p>
  * Every signed-in request also sends one statement of its own before the endpoint runs: the
  * session check in {@code CurrentUser.id()}, which reads the account's token version. The
- * bounds below include it, so eleven for the project list is ten of the endpoint's own
+ * bounds below include it, so twelve for the project list is eleven of the endpoint's own
  * plus that one.
  */
 @QuarkusTest
@@ -64,13 +67,13 @@ class QueryCountTest {
     }
 
     @Test
-    void theProjectListIsElevenStatementsForEveryRole() {
+    void theProjectListIsTwelveStatementsForEveryRole() {
         // The roadmap's target was under ten. The projects, the organisation, the clients, the tasks
-        // of all projects, the rates (three), the holidays, the time of all projects and, for the
-        // count of schedule issues, the links of all projects, besides the caller
-        // and the session check.
+        // of all projects, the rates (three), the holidays, the time of all projects, their expenses
+        // (one grouped query, new with item 42) and, for the count of schedule issues, the links of all
+        // projects, besides the caller and the session check.
         for (Account who : java.util.List.of(org.owner(), org.members().getFirst(), org.clientViewer())) {
-            assertThat(statements(who, r -> r.get(orgPath("/projects")))).isLessThanOrEqualTo(11);
+            assertThat(statements(who, r -> r.get(orgPath("/projects")))).isLessThanOrEqualTo(12);
         }
         assertThat(statements(org.owner(), r -> r.get(orgPath("/projects/options")))).isLessThanOrEqualTo(4);
     }
@@ -78,10 +81,10 @@ class QueryCountTest {
     @Test
     void thePortfolioDoesNotGrowWithTheProjects() {
         // The session check, the caller, the projects, their tasks (once, for the health and for the
-        // dates), the organisation, the rates (three), the holidays, the time and the clients. With a
-        // lead on any of them one more, as in the list.
+        // dates), the organisation, the rates (three), the holidays, the time, the expenses and the clients.
+        // With a lead on any of them one more, as in the list.
         for (Account who : java.util.List.of(org.owner(), org.members().getFirst(), org.clientViewer())) {
-            assertThat(statements(who, r -> r.get(orgPath("/portfolio")))).isLessThanOrEqualTo(11);
+            assertThat(statements(who, r -> r.get(orgPath("/portfolio")))).isLessThanOrEqualTo(12);
         }
         Account small = Api.signup("Pia Small");
         Api.createProject(small, "ONE", Api.createClient(small, "Small client"));
@@ -92,7 +95,44 @@ class QueryCountTest {
     @Test
     void theDashboardDoesNotGrowWithTheProjects() {
         // 24 since the missing timesheets count capacity per week: the time off of last week is one more.
-        assertThat(statements(org.owner(), r -> r.get(orgPath("/dashboard")))).isLessThanOrEqualTo(24);
+        // 25 since the expenses of the active projects count as spent: one grouped query.
+        // 26 with the checklists of the tasks it shows, counted in one query for all of them.
+        // 27 with their labels, likewise.
+        assertThat(statements(org.owner(), r -> r.get(orgPath("/dashboard")))).isLessThanOrEqualTo(27);
+    }
+
+    @Test
+    void theTasksOfAProjectAreAsManyStatementsAsOneTask() {
+        // The session check, the project, the membership and the tasks, then for all thousand together the
+        // links, the subtasks, the checklists, the time, the people and the labels.
+        QuarkusTransaction.requiringNew().run(() -> Task.getEntityManager().createNativeQuery("""
+                insert into checklist_items (task_id, text, done, position)
+                select t.id, 'Step ' || x, mod(x, 2) = 0, x from tasks t join system_range(1, 3) as r (x) on true
+                where t.project_id = :project and not exists (select 1 from checklist_items i where i.task_id = t.id)""")
+                .setParameter("project", org.bigProjectId()).executeUpdate());
+        String path = "/api/projects/" + org.bigProjectId() + "/tasks";
+        org.owner().as().get(path).then().statusCode(200).body("[0].checklistDone", equalTo(1)).body("[0].checklistTotal", equalTo(3));
+        assertThat(statements(org.owner(), r -> r.get(path))).isLessThanOrEqualTo(10);
+        assertThat(statements(org.owner(), r -> r.get("/api/tasks/" + org.bigProjectTaskId()))).isLessThanOrEqualTo(10);
+    }
+
+    @Test
+    void theLabelsOfAllTasksOfAProjectAreOneStatement() {
+        // The session check, the project, the membership, the tasks, their links, subtasks, checklists, time,
+        // assignees and labels: the same for a thousand tasks as for three with a label each.
+        long large = statements(org.owner(), r -> r.get("/api/projects/" + org.bigProjectId() + "/tasks"));
+        assertThat(large).isLessThanOrEqualTo(10);
+
+        Account owner = Api.signup("Lou Label");
+        long projectId = Api.createProject(owner, "LABELQ");
+        for (String name : java.util.List.of("One", "Two", "Three")) {
+            Number label = owner.as().body(Map.of("name", name, "color", "BLUE")).post("/api/orgs/" + owner.orgId() + "/labels")
+                    .then().statusCode(201).extract().path("id");
+            Api.createTask(owner, projectId, Map.of("title", name, "assigneeId", owner.userId(), "labelIds", java.util.List.of(label)));
+        }
+        assertThat(statements(owner, r -> r.get("/api/projects/" + projectId + "/tasks"))).isEqualTo(large);
+        // Labels, with the number of tasks of each, in one query more than the labels.
+        assertThat(statements(owner, r -> r.get("/api/orgs/" + owner.orgId() + "/labels"))).isLessThanOrEqualTo(4);
     }
 
     @Test
@@ -104,6 +144,30 @@ class QueryCountTest {
         assertThat(statements(org.owner(), r -> r.get("/api/me"))).isLessThanOrEqualTo(4);
         assertThat(statements(org.owner(), r -> r.body(Map.of("body", "Over to @" + org.manager().handle()))
                 .post("/api/tasks/" + org.bigProjectTaskId() + "/comments"))).isLessThanOrEqualTo(12);
+    }
+
+    @Test
+    void theChatChannelsAreAskedForOnceWhateverTheirNumber() {
+        Account owner = Api.signup("Chat Owner");
+        long projectId = Api.createProject(owner, "CHATQ");
+        String path = "/api/orgs/" + owner.orgId() + "/chat-channels";
+        java.util.function.LongSupplier finishing = () -> {
+            long task = Api.createTask(owner, projectId, Map.of("title", "Step"));
+            Statistics statistics = sessionFactory.getStatistics();
+            statistics.clear();
+            owner.as().body(Map.of("status", "DONE")).patch("/api/tasks/" + task).then().statusCode(200);
+            return statistics.getPrepareStatementCount();
+        };
+        finishing.getAsLong();
+        long none = finishing.getAsLong();
+        for (int i = 0; i < 3; i++) {
+            owner.as().body(Map.of("kind", "SLACK", "name", "#chat-" + i, "projectId", projectId,
+                    "address", "https://hooks.slack.com/services/T0TEST/B0TEST/" + java.util.UUID.randomUUID().toString().replace("-", "")))
+                    .post(path).then().statusCode(201);
+        }
+        // Only the line for each of them more, and the list is the channels and their projects.
+        assertThat(finishing.getAsLong()).isEqualTo(none + 3);
+        assertThat(statements(owner, r -> r.get(path))).isLessThanOrEqualTo(4);
     }
 
     @Test
@@ -147,6 +211,59 @@ class QueryCountTest {
         // line in the activity log (the updates go out as one batch).
         assertThat(one).isLessThanOrEqualTo(9);
         assertThat(five - one).isEqualTo(4 * 2);
+    }
+
+    @Test
+    void changingManyTasksAtOnceSendsAsManyStatementsAsChangingAFew() {
+        Account owner = Api.signup("Mass Owner");
+        Account member = Api.signup("Mass Member");
+        Api.addMember(owner, member, "MEMBER");
+        long few = Api.createProject(owner, "FEW");
+        long many = Api.createProject(owner, "MANY");
+        java.util.List<Map<String, Object>> changes = java.util.List.of(Map.of("status", "IN_PROGRESS"),
+                Map.of("assigneeId", member.userId()), Map.of("priority", "HIGH"), Map.of("phaseId", 0), Map.of("shiftDays", 5),
+                Map.of("delete", true));
+        long[] ofFew = bulkStatements(owner, few, 3, changes);
+        long[] ofMany = bulkStatements(owner, many, 40, changes);
+
+        // Hibernate sends the updates of all tasks as one prepared statement, in batches.
+        assertThat(ofMany).isEqualTo(ofFew);
+        // A move answers with two lists of tasks, the moved and the pushed ones, each with its checklists
+        // in one query and its labels in another.
+        for (long statements : ofMany) {
+            assertThat(statements).isLessThanOrEqualTo(28);
+        }
+    }
+
+    /**
+     * What each change sends for {@code n} tasks with a subtask each, where every second one waits
+     * for the one before it and one outside the selection waits for each of those.
+     */
+    private long[] bulkStatements(Account owner, long projectId, int n, java.util.List<Map<String, Object>> changes) {
+        Number phaseId = owner.as().body(Map.of("name", "Phase")).post("/api/projects/" + projectId + "/phases").then().statusCode(201)
+                .extract().path("id");
+        java.util.List<Long> ids = new java.util.ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            long first = Api.createTask(owner, projectId, Map.of("title", "First " + i, "startDate", "2026-03-02", "dueDate", "2026-03-03"));
+            long second = Api.createTask(owner, projectId, Map.of("title", "Second " + i, "startDate", "2026-03-04", "dueDate", "2026-03-05"));
+            long outside = Api.createTask(owner, projectId, Map.of("title", "Outside " + i, "startDate", "2026-03-06", "dueDate", "2026-03-06"));
+            Api.createTask(owner, projectId, Map.of("title", "Part " + i, "parentId", first));
+            owner.as().body(Map.of("predecessorId", first)).post("/api/tasks/" + second + "/dependencies").then().statusCode(201);
+            owner.as().body(Map.of("predecessorId", second)).post("/api/tasks/" + outside + "/dependencies").then().statusCode(201);
+            ids.add(first);
+            ids.add(second);
+        }
+        Statistics statistics = sessionFactory.getStatistics();
+        long[] counts = new long[changes.size()];
+        for (int i = 0; i < counts.length; i++) {
+            Map<String, Object> body = new java.util.HashMap<>(changes.get(i));
+            body.put("taskIds", ids);
+            body.computeIfPresent("phaseId", (key, value) -> phaseId);
+            statistics.clear();
+            owner.as().body(body).post("/api/projects/" + projectId + "/tasks/bulk").then().statusCode(200);
+            counts[i] = statistics.getPrepareStatementCount();
+        }
+        return counts;
     }
 
     @Test

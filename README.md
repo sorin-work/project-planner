@@ -17,6 +17,10 @@ the point is knowing whether a project will land on time and on budget.
   further try from that address waits longer, up to five minutes. Other addresses are
   not held back, so somebody guessing never keeps the owner out, and a reset clears it. The app is served with a
   Content-Security-Policy. See [Sign-in limits and security headers](#sign-in-limits-and-security-headers).
+- **Two-factor sign-in**: anybody can turn on a second step in the settings. Signing in
+  then takes the password and a six-digit code from an authenticator app, set up with a QR
+  code that is drawn in the browser. Ten recovery codes, shown once, are for the day the
+  phone is gone. See [Two-factor sign-in](#two-factor-sign-in).
 - **Organisations and roles**: owners, managers, members and client viewers. Invite
   people by email; anyone who already has an account is added straight away, others
   join automatically when they sign up with the invited address. When the server
@@ -28,11 +32,11 @@ the point is knowing whether a project will land on time and on budget.
   `ACME-WEB`, status (planned, active, on hold, done), start and end dates, an hours
   budget, a money budget and an optional fixed hourly rate.
 - **Duplicate a project**: copy the plan of any project, a finished one included, into
-  a new one: phases, tasks with their subtasks, milestones, links with their lag,
-  estimates, priorities, descriptions, budgets, colour and rate. You pick the day the
+  a new one: phases, tasks with their subtasks and checklists, milestones, links with their lag,
+  estimates, priorities, labels, descriptions, budgets, colour and rate. You pick the day the
   copy begins on, and every date keeps its distance from the first day of the plan in
   working days, so tasks are as long as they were and links hold as they did. Every
-  task starts again as to do. Logged time, comments, notifications and activity are
+  task starts again as to do, with nothing ticked. Logged time, expenses, comments, notifications and activity are
   not copied, and neither are the client and the assignees unless you ask for them.
   The new project gets a code of its own, proposed and yours to change.
 - **Baselines**: save the dates of a plan under a name ("Signed off 3 March") on the
@@ -56,6 +60,11 @@ the point is knowing whether a project will land on time and on budget.
 - **Phases, tasks, subtasks and milestones** with estimates, assignees, start and due
   dates, priority and status. Subtasks are one level deep; milestones are single-day
   markers.
+- **Checklists** on a task, for the steps that are no tasks of their own: add with Enter,
+  tick, change, remove, and move with buttons or by dragging. Pasting several lines adds
+  one item each, without their bullets, numbers and boxes. The board and the list show
+  "✓ 3/5". Nothing in the plan counts them, and a task with open items can be done. Up
+  to 100 items a task; client viewers see them and cannot tick them.
 - **Dependencies** of four types: finish-to-start ("starts after Design ends"),
   start-to-start ("starts with Design"), finish-to-finish ("ends with Design") and
   start-to-finish ("ends before Design starts"), each with a lag in working days, or a lead when it is negative
@@ -79,6 +88,13 @@ the point is knowing whether a project will land on time and on budget.
   A finished task stays at its own dates: what is done is no longer a plan, so it has no
   float and is never critical, while the tasks that wait for it still follow it. When
   the plan ends with a finished task, no open task is critical, and the timeline says so.
+- **Labels**: "Waiting for the client", "Bug", "Copy": owners and managers make them in
+  the settings, in one of eight colours, and they are the same in every project.
+  Anybody on the team ticks them on a task. They are chips with their name in the list,
+  on the board's cards and in the task panel, and the List tab filters by one or several
+  (a task with any of them stays), kept in the address like the other filters. Client
+  viewers see the labels on the tasks they see. Deleting a label says first on how many
+  tasks it is and takes it off all of them.
 - **Views**: list grouped by phase, kanban board with drag and drop, and an SVG
   timeline (Gantt) with dependency arrows, the critical path, today line, collapsible
   phases and day/week/month zoom. Dependencies with a schedule issue are drawn red
@@ -94,6 +110,14 @@ the point is knowing whether a project will land on time and on budget.
   which says what is missing and links to its tasks. A click on a bar opens the timeline
   of that project, and nothing can be moved here. The same facts are in a table below.
   Client viewers see the projects of their client, without the leads.
+- **Several tasks at once**: tick tasks in the list, one by one, a range with Shift or
+  all that are shown, and set their status, priority, phase or assignee, move them by
+  working days or delete them in one go, up to 200 at a time. Either all of them change
+  or none does. Tasks that are moved together keep their places relative to each other,
+  and what waits for them is pushed back once. Somebody who is given twenty tasks gets
+  one notification that says twenty. A filter that hides a ticked task unticks it, so
+  nothing is changed that is not on screen; only the subtasks of a deleted task go along
+  unseen, and the question before it counts them.
 - **Editing on the timeline**: drag a bar to move it, drag either end to change its
   start or due date, drag the dot after a bar onto another bar to make that one wait
   for it, and click an arrow to remove the link. After a link is dropped, a small menu
@@ -203,8 +227,8 @@ the point is knowing whether a project will land on time and on budget.
   it: a member who leads a project gets the hours message, in the app and by mail, and
   never the money one. Each threshold is announced once. A burn that
   falls back under one (time deleted, the budget raised) can announce it again later.
-  The check runs when time is logged, changed, moved, deleted or a timer stops, and when
-  a budget or a rate changes. A project without a budget is never looked at.
+  The check runs when time is logged, changed, moved, deleted or a timer stops, when an
+  expense is added, changed or deleted, and when a budget or a rate changes. A project without a budget is never looked at.
 - **Schedule alerts**: owners and managers get a notification that opens the Overview
   when a project goes off track, and when its plan (the latest due date) now ends after
   the project's end date. Off track is announced once: only coming back on track takes
@@ -215,6 +239,15 @@ the point is knowing whether a project will land on time and on budget.
   the task that went overdue overnight with nobody touching anything. A project with a
   lead tells the lead and the owners instead, a member who leads it included, since
   there are no amounts in it; by mail too, when that is how they want it.
+- **Chat channels**: owners and managers connect channels of Slack, Discord or their own
+  Mattermost on the Settings page, with the address of an incoming webhook, for one
+  project or for all of them. Each channel ticks what it hears about: tasks done,
+  milestones reached, a project that goes off track or will end late, the hours budget at
+  80 and 100%, submitted weeks and, only when somebody ticks it, the money budget, whose
+  message shows the amount to everybody in the channel. There is one message per channel,
+  however many people are notified of the same thing. A test message shows whether it
+  works, a channel can be paused, and one whose webhook was removed switches itself off
+  and says so. See [Chat channels](#chat-channels).
 - **Reports**: logged time per project, client, person or task for this or last week
   or month, or any range up to two years, with the billable time and, for owners and
   managers, the billable amount. A click on a project shows its tasks. Utilisation
@@ -241,6 +274,14 @@ the point is knowing whether a project will land on time and on budget.
   narrowed to one of these, and has what is open in total per currency. An overdue
   invoice is told once to the owners and managers. Cancelling an invoice that was paid,
   in part or in full, says what has to be paid back.
+- **Expenses**: what a project cost apart from time (a flight, stock photos, fonts), on
+  its Expenses tab: the day, a category, what it was for, the amount and whether it is
+  billable. Everybody on the team adds, changes and deletes their own and sees nobody
+  else's, and no total. Owners and managers have everybody's, with what they come to and
+  a CSV for a range. A billable expense counts as spent against the money budget, in the
+  Overview, the project list, the dashboard and the budget alerts, and goes on the next
+  invoice of its period as a line of its own, for a fixed price project too. While it is
+  on an invoice or a draft it can't be changed.
 - **Backups**: with Docker, an optional service dumps the whole database once a day
   and keeps the last seven dumps, and the same script puts one back. See
   [Backup and restore](#backup-and-restore).
@@ -273,12 +314,13 @@ proxying (`web/proxy.conf.json`).
 The API is organised by feature under `api/src/main/java/com/projectplanner`:
 `auth`, `org` (organisations, members, invitations, rates), `client`, `project`
 (projects and phases), `task` (tasks, dependencies, critical path and schedule
-issue endpoints), `time`
-(entries, timers, timesheets, CSV export), `workload`, `report` (project health, the portfolio,
+issue endpoints), `label`, `time`
+(entries, timers, timesheets, CSV export), `expense`, `invoice`, `workload`, `report` (project health, the portfolio,
 time and utilisation reports),
-`attachment`, `baseline`, `comment`, `notification`, `mail` (settings, the mails and the
-thread that sends them), `activity`, `dashboard`, `search` and `seed`. Resources are thin;
-permission checks live in `OrgAccess`.
+`attachment`, `baseline`, `checklist`, `comment`, `notification`, `mail` (settings, the mails and the
+thread that sends them), `chat` (the chat channels and the job that posts to them),
+`activity`, `dashboard`, `search` and `seed`. Resources are thin; permission checks live
+in `OrgAccess`.
 
 The scheduling and reporting rules are plain Java classes without any framework
 dependencies, so they are tested in isolation:
@@ -294,7 +336,7 @@ dependencies, so they are tested in isolation:
 | `ScheduleCheck`       | Lists what does not fit in a plan, with the rescheduler's link rule  |
 | `CriticalPath`        | Early/late start and finish, float and the critical tasks            |
 | `ProgressCalculator`  | Progress by estimate, planned vs earned hours, SPI, overdue counts   |
-| `BudgetCalculator`    | Hours and money burn against the budgets                             |
+| `BudgetCalculator`    | Hours and money burn, time and billable expenses, against the budgets |
 | `HealthStatus`        | Turns progress and burn into on track / at risk / off track          |
 | `BudgetThresholds`    | The 80% and 100% budget alerts, once each per burn, upwards only     |
 | `ScheduleAlertRule`   | When off track and a late end are announced, and when that is taken down |
@@ -306,19 +348,22 @@ dependencies, so they are tested in isolation:
 | `PaymentRule`         | Whether an issued invoice is open, partly paid, paid, overdue or cancelled, and its due date |
 | `RateResolver`        | Picks the hourly rate for a piece of time                            |
 | `MentionParser`       | Finds @handles in comments (and ignores email addresses)             |
+| `Totp`                | The codes of an authenticator app (RFC 6238), a step of tolerance either way, each step once |
+| `SecretBox`           | Encrypts a secret the database has to keep, with a key derived from `JWT_SECRET` for one use |
 | `CsvWriter`           | RFC 4180 CSV that neutralises spreadsheet formulas                   |
 
 Rows are locked in one order everywhere, so that two writes at the same moment wait for
 each other and never for each other in a circle: a membership or the organisation first,
 then the project (`Project.locked`, which reads it again under the lock), then its tasks
-and time entries. Every task write (create, change, move, delete, a link that pushes
+and time entries, and its expenses last. Every task write (create, change, move, delete, a link that pushes
 tasks) takes the project's row before it writes a task, as every time write does, and the
 budget and schedule alerts look at the project in that same transaction.
 
 Authentication is stateless: `POST /api/auth/login` returns an HS256 JWT signed with
 `JWT_SECRET`, which the web app keeps in `localStorage` and sends as
 `Authorization: Bearer …`. Roles are per organisation, so they are looked up on each
-request rather than stored in the token.
+request rather than stored in the token. With two-factor sign-in the login answers with a
+challenge instead, and `POST /api/auth/two-factor` takes it and a code for the token.
 
 On the web side, `core/` holds the API clients, auth and the current-organisation
 context; `features/` has one folder per page; the timeline lives in
@@ -361,8 +406,12 @@ the client's deadline. The Acme booking app also has a baseline, "Signed off at
 kick-off", from which its build and release phases have slipped a week, so its timeline
 has grey bars to compare with and its Overview a launch that is late.
 
+The Acme booking app and the Northwind brand refresh have a few expenses, most of them
+billable, and the studio design system one that nobody is billed for.
+
 Priya leads the Acme booking app and Lena, a member, the studio design system, so the
 Lead column and "Led by me" have something to show when signing in as either of them.
+The Settings page has a paused chat channel with a made-up address.
 
 | Service | Host port | URL                                                 | Notes                             |
 | ------- | --------- | --------------------------------------------------- | --------------------------------- |
@@ -625,6 +674,54 @@ To check the headers of a running stack:
 curl -sI http://localhost:5191/ | grep -iE 'content-security|nosniff|referrer'
 ```
 
+## Two-factor sign-in
+
+Settings asks for the password, shows a new secret as a QR code and as text, and turns
+two-factor sign-in on once the app's first code was right. The QR code is drawn as SVG by
+an encoder of our own (`shared/qr.ts`), which is loaded when it is needed: the secret goes
+to no other server. Turning it on ends every other session, so that none is left that never
+showed a code. Turning it off, and making new recovery codes, takes the password and a code.
+
+- The codes are what every authenticator app makes: RFC 6238 with SHA-1, six digits and
+  thirty seconds. The code before and the one after the current are taken too, for a clock
+  that is a little off. A code works once, also when two requests bring it at the same
+  moment: it is checked with the account's row locked, and only a later one counts after it.
+- A right password answers `401 two_factor_required` with a `challenge`. It is good for
+  five minutes and only for `POST /api/auth/two-factor`. It is signed with a key of its
+  own and is no login token. A new password, or turning two-factor on or off, ends it.
+- A password reset does not go around it: the sign-in after the reset asks for a code. No
+  other way in does either. Signing up makes a new account, accepting an invitation needs
+  a session, and a change of password gives a new token only to a session that has shown a
+  code already.
+- Wrong codes count like wrong passwords for the account and address
+  (see [above](#sign-in-limits-and-security-headers)), and the right password in between
+  does not start the count again. There are only a million codes, so for these the whole
+  account waits as well: after twenty wrong ones, from wherever they come, each further
+  code waits up to five minutes. Only somebody who has the password gets that far. If that
+  is not you, set a new password. Until then a recovery code still gets you in, since those
+  are too long to guess and do not wait for that count. A reset does not clear it.
+- The secret is in the database encrypted (AES-GCM) with a key derived from `JWT_SECRET`,
+  so a dump alone holds no secret that works. Of a recovery code only the hash is kept.
+
+**Somebody lost the phone and the recovery codes.** Whoever runs the server makes sure that
+it is really them and turns it off in the database:
+
+```bash
+docker compose exec db psql -U planner -d planner -c "update users set totp_secret = null, totp_enabled_at = null, totp_last_step = null, token_version = token_version + 1 where email = 'person@example.com'"
+```
+
+It has to say `UPDATE 1`; the email is stored in lower case. The password alone signs them
+in then, every session from before has ended, and they can turn it on again with the new
+phone.
+
+**Changing `JWT_SECRET`** signs everybody out and breaks the links in mails that stop
+notifications, and the server can no longer read the secrets of two-factor sign-in. Codes of
+the app are then refused with `409 two_factor_key_lost`, which the sign-in page explains.
+Recovery codes still work: sign in with one, turn two-factor off with a second one, and turn
+it on again. For somebody who has none, use the statement above. The same goes for a dump
+that is restored on a server with another `JWT_SECRET`, so keep the secret with the backups,
+but not in the same place.
+
 ## Backup and restore
 
 Everything is in two volumes: `db-data` for the database and `attachments` for the files
@@ -811,6 +908,68 @@ Good to know:
   mail say when that has gone on for too long.
 - `docker compose down -v` removes the database and attachments volumes, not the dumps.
 
+## Chat channels
+
+The app posts to incoming webhooks, the one thing Slack, Mattermost and Discord have in
+common. There is no app to register and nothing that the chat calls back. An owner or a
+manager makes the webhook in the chat and enters its address on the Settings page. Slack
+and Discord work without any setup of the server. Mattermost runs anywhere, so the
+person who runs this server names its hosts in `CHAT_WEBHOOK_HOSTS`
+(`chat.example.com`, or `chat.example.com:8443`, separated by commas), and until then it
+is not offered. With `APP_URL` set, each message has a link to what it is about; mail does
+not have to be on for that.
+
+`ChatPoster` writes a line per channel into an outbox (`chat_messages`, `V38`) in the
+transaction of the change, so a rollback takes it back and no request waits for a chat.
+Budget and schedule messages are the texts of the notifications, once per crossing for
+each channel, also when nobody is notified. A task that is created as done is not
+announced, only one that is marked done, and a milestone is announced as reached and not
+as a task too. Several tasks marked done at once are one line that names the first five. `ChatDispatcher` sends what waits every ten seconds, up to five lines a
+channel and round, in order. It claims the lines in a short transaction with
+`FOR UPDATE SKIP LOCKED`, as the notification mails do, and has no transaction open during
+the call. Before a line is sent, the channel is asked again whether it wants it, so an
+event that was unticked, or a channel that was paused, is quiet at once. What is sent is
+removed from the outbox.
+
+When a message does not arrive:
+
+| The chat                                  | What happens                                               |
+| ----------------------------------------- | ---------------------------------------------------------- |
+| answers `429`                             | the channel waits for `Retry-After` (a minute without one) |
+| has a server error, or can't be reached   | tried again after 1, 2, 4, 8 and 16 minutes, then given up |
+| answers `401`, `404` or `410`             | the webhook is gone: the channel is switched off           |
+| refuses the message in any other way      | this message is dropped                                    |
+
+The Settings page says which of these was last. Nothing older than a day is sent. A
+message that the chat took but whose answer was lost is sent again. Mattermost answers `400`
+both for a message it does not like and for a webhook that was removed, so a removed
+Mattermost webhook shows as refused and does not switch the channel off.
+
+**The address is a secret**, since whoever has it can post. It is stored encrypted
+(AES-256-GCM, `common/SecretBox`) with a key of its own derived from `JWT_SECRET`, is
+never given out again but for its last four characters, and is in no log line, no error
+and no activity entry. **Changing `JWT_SECRET` makes the stored addresses unreadable**: each
+channel switches itself off with the next message it should get, says why on the
+Settings page, and works again once its address is entered again. The same holds for a dump
+restored under another secret.
+
+**The server calls an address that a user typed**, so it only calls the ones it knows
+(`ChatAddresses`): `https` alone, on `hooks.slack.com`, on Discord's own hosts or on a
+host in `CHAT_WEBHOOK_HOSTS`, with the path of a webhook and nothing else in it, no user
+name, port or query. It is checked when it is saved and again before every message.
+Redirects are not followed, a call takes at most 15 seconds, and the body of the answer is
+never read.
+
+Titles and names in a message are shown as they were typed and do nothing: `&`, `<` and
+`>` are escaped for Slack, Markdown is escaped for the other two, Discord is told to
+mention nobody (`allowed_mentions`), and for Mattermost, which has no such switch, an
+invisible character after each `@` keeps `@channel` from being a mention.
+
+`/orgs/{org}/chat-channels` lists the channels with the kinds the server offers, and takes
+`POST`, `PATCH /{id}`, `DELETE /{id}` and `POST /{id}/test`, for owners and managers. An
+organisation has at most twenty. The tests never call a chat: `support/StubChat` sends
+every request to a server on the same machine.
+
 ## Running without Docker
 
 You need Java 21, Node 22 and a PostgreSQL database. The easiest way to get the
@@ -845,7 +1004,7 @@ npm start
 | `DATABASE_URL`         | `jdbc:postgresql://localhost:5451/planner`    | api     |
 | `DATABASE_USER`        | `planner`                                     | api     |
 | `DATABASE_PASSWORD`    | `planner`                                     | api     |
-| `JWT_SECRET`           | a development value (min. 32 bytes)           | api     |
+| `JWT_SECRET`           | a development value (min. 32 bytes); changing it affects [chat channels](#chat-channels) and [two-factor sign-in](#two-factor-sign-in) | api     |
 | `JWT_TTL`              | `P7D` (ISO-8601 duration)                     | api     |
 | `SEED_DEMO`            | `false` (`true` in compose)                   | api     |
 | `API_DOCS`             | `false` (`true` in `.env.example`)            | api     |
@@ -858,8 +1017,9 @@ npm start
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | none                                | api     |
 | `MAIL_STARTTLS`        | `REQUIRED` (`DISABLED` for the mail catcher)  | api     |
 | `MAIL_TLS`             | `false` (`true` for TLS from the start, 465)  | api     |
-| `APP_URL`              | none, required with `MAIL_HOST`               | api     |
+| `APP_URL`              | none, required with `MAIL_HOST`; links in chat messages | api     |
 | `INVITE_LINK_REQUIRED` | `false`                                       | api     |
+| `CHAT_WEBHOOK_HOSTS`   | none: only Slack and Discord                  | api     |
 | `BEHIND_PROXY`         | `false` (`true` in compose)                   | api     |
 | `TRUSTED_PROXIES`      | `127.0.0.1` (`WEB_ADDRESS` in compose)        | api     |
 | `COMPOSE_SUBNET`, `WEB_ADDRESS` | `172.28.40.0/24`, `172.28.40.10`     | compose |
@@ -904,8 +1064,16 @@ Everything works from the keyboard, and what changes out of sight is read out:
   when that task was deleted, which is read out. In a text field Escape first leaves the
   field, so a comment that is being written is kept and the panel says so; the next
   Escape closes it. Escape in the mention suggestions only closes the suggestions.
+- **Checklist**: Enter adds an item and stays in the field. The buttons that move an item
+  up and down keep the focus, also at the ends, and each move is read out. Enter saves a
+  changed text and Escape leaves it as it was; the focus goes back to the button.
 - **Search**: Ctrl+K (Cmd+K on a Mac) opens it as a modal dialog. The focus stays in it,
   and goes back where it was when it closes.
+- **Several tasks in the list**: every box is labelled with its task, and Shift with Space
+  takes a range as Shift with a click does. The number of ticked tasks is read out when it
+  changes, and so is what a change did. The change is picked first and sent with "Apply",
+  so going through a select with the arrow keys changes nothing. When the buttons go
+  because nothing is ticked any more, the focus stays on the bar.
 - **Board**: focus a card and press Alt with the arrow keys. Left and right change the
   status, up and down the place in the column. Each move is read out, and so is why a
   card did not move (it is at the edge, or only the team moves cards). Alt with an arrow
@@ -938,8 +1106,8 @@ Three specs check this in CI:
 - `a11y.spec.ts` renders every page inside the shell, with an API that answers from
   fixtures (`src/testing/fixtures.ts`), and runs axe over it (`src/testing/axe.ts`). It
   does the same with the search dialog open, the menu open and a timer running, the
-  mention suggestions open, a page whose data could not be loaded, and as a member and
-  a client viewer. The
+  mention suggestions open, the lists of labels open, tasks ticked in the list, a page whose data could not be
+  loaded, and as a member and a client viewer. The
   only rule that is off is colour contrast, because jsdom computes no colours.
 - `contrast.spec.ts` reads `styles.css`, works out every text colour against its
   background in the light and the dark theme, hover and focus states included, and holds
@@ -947,7 +1115,8 @@ Three specs check this in CI:
   `opacity` is multiplied into the colour. A `:hover:not(:disabled)` state is measured;
   only disabled states are exempt. The focus ring has to reach 3:1 on every background. A rule is only left
   out with a reason written next to it: the shapes that hold no text, and the avatar,
-  whose colours are measured on their own. That check is why `--muted`, `--primary`,
+  whose colours are measured on their own. The eight label colours are measured on their
+  own tint. That check is why `--muted`, `--primary`,
   `--good`, `--warning`, `--danger` and `--critical` are darker in the light theme than
   they were, and why text on a primary or danger background is dark in the dark theme
   (`--on-primary`, `--on-danger`).
@@ -968,15 +1137,16 @@ workload and missing timesheet tests are plain JUnit tests and need no database.
 `@QuarkusTest` API tests start the application against H2 in PostgreSQL mode and run
 the same Flyway migrations as production.
 
-`QueryCountTest` counts the statements that the project list, the portfolio, the dashboard, the
-approval queue, the members, `/me` and a comment with a mention send, on an organisation
-of fifty projects with a thousand tasks and twenty thousand time entries on one of them
+`QueryCountTest` counts the statements that the project list, the portfolio, the dashboard, the tasks
+of a project, the approval queue, the members, `/me` and a comment with a mention send,
+on an organisation of fifty projects with a thousand tasks and twenty thousand time entries on one of them
 (`support/LargeOrganisation`, built by the test, not by the demo seed). The counts come
 from Hibernate's statistics, which are on in the test profile, and each has a fixed
 bound. A change that queries per row fails there instead of getting slow later. The
 project list is ten statements, one of them for the links behind its count of
 schedule issues. Approving five weeks at once reads as much as approving one, and only
-writes more: a notification and a line in the activity log for each week.
+writes more: a notification and a line in the activity log for each week. One change to
+eighty tasks at once sends as many statements as one to six.
 
 A restore that is never tested is not a backup, so CI also runs
 `scripts/check-restore.sh` once the images are built. It is the only check that starts
@@ -1084,6 +1254,9 @@ The rules that hold for every endpoint:
 - Login answers `429 too_many_attempts` after too many wrong passwords, with the
   seconds to wait in `Retry-After`, see
   [Sign-in limits](#sign-in-limits-and-security-headers).
+- For an account with two-factor sign-in, login answers `401 two_factor_required` with a
+  `challenge`, and `POST /api/auth/two-factor` takes that and a code, see
+  [Two-factor sign-in](#two-factor-sign-in).
 - Errors are JSON: `{ "status", "code", "message", "errors"? }`. The `code` is stable.
   The reference lists the codes of each endpoint and the ones that any endpoint can
   answer with.
@@ -1131,6 +1304,20 @@ can not both get through. Every count of working days in a request uses one cale
 the organisation (`calendar/OrgCalendars`, request-scoped, one query for the holidays),
 and the web app counts drags on the timeline with the same holidays (`shared/dates.ts`).
 
+`/orgs/{org}/labels` lists the labels with the number of tasks each is on (`taskCount`) for
+the team, and takes `POST`, `PUT /{id}` and `DELETE /{id}` from owners and managers. A client
+viewer does not get the list, since a name can be about another client, and sees the labels
+on the tasks of their projects. A name is unique in the organisation whatever its case
+(`409 label_taken`, also when two requests ask for it at once): `labels.name_key` holds it
+in lower case under a unique constraint, which H2 and PostgreSQL both have. A task takes
+`labelIds` when it is created or changed. In a change it is all the labels the task has from
+now on: left out it keeps them, and an empty list takes them off. An id that is not a label
+of the organisation is `400 unknown_label`, and a task has at most 20. A task answers with
+its `labels` by name, or without the field when it has none. The labels of a whole task list
+are one query (`QueryCountTest`). A change locks the project's row and then the labels it
+puts on, and deleting a label locks the organisation and then the projects that use it, so
+the two wait for each other in the usual order.
+
 `GET /orgs/{org}/projects` answers with each project and a summary of its health, in a
 fixed number of statements however many projects, tasks and entries there are: the
 tasks of all listed projects come in one query, their time in one query grouped by
@@ -1148,6 +1335,19 @@ The start moves by that many working days and the due date keeps the task's leng
 working days, so a Thursday to Friday task shifted by 1 runs Friday to Monday. The
 result is not pulled onto a working day afterwards: a Monday start shifted by -1 is
 the Friday before.
+
+`POST /projects/{id}/tasks/bulk` takes `{ "taskIds": [...] }` with up to 200 ids and
+exactly one change: `status`, `priority`, `assigneeId` or `clearAssignee`, `phaseId` or
+`clearPhase`, `shiftDays`, or `delete`. None or more than one is `400 one_change`. It is
+one transaction under the project's row lock, so an id that is not in the project
+(`400 unknown_task`) leaves every task as it was. It answers with
+`{ changed, rescheduled, deleted, withoutDates }`: tasks that were like that already are
+not in `changed` and get no new `updatedAt`. With `shiftDays` all the chosen tasks move
+first, a parent and its subtask once each, and then the rest of the plan is pushed once.
+A chosen task is never pushed on top of its move. When the plan then contradicts itself,
+because a task between two chosen ones stayed behind on a move to an earlier day, that is a
+schedule issue, as when one task is moved in front of what it waits for. A chosen
+parent does not move or change its subtasks along, except that they are deleted with it.
 
 `POST /projects/{id}/duplicate` copies the plan of a project into a new one and answers
 with it (`201`, status `PLANNED`). It is for owners and managers who can see the source.
@@ -1257,6 +1457,17 @@ An upload or a copy of files locks the organisation's row while it checks the sp
 writes, so uploads that arrive together are counted one after the other and never pass
 the limit between them. That row is taken before any membership or project row.
 
+Checklists: `GET` and `POST /tasks/{id}/checklist` list a task's items and add one or
+several at the end (`{ "items": [{ "text": "..." }] }`, all or none, `409 checklist_full`
+past 100). `PATCH /checklist-items/{id}` takes `done`, `text` or both,
+`POST /checklist-items/{id}/move` a `position` counted from 0 and answers with the whole
+list, and `DELETE` removes one. Every request is about one item, so two people ticking at
+once both count, and an item keeps who ticked it first and when. Every change holds the
+task's row while it reads and writes the list (`checklist_items`, `V42`), so nobody gets
+the same place twice. It takes no project row, and nothing is written to the activity
+log: a line for each tick would bury the rest. A task's answer has `checklistDone` and
+`checklistTotal`, from one grouped query for all the tasks in it.
+
 `GET /projects/{id}/schedule-issues` is open to everyone who can see the project and
 returns a list of `{ type, taskId, relatedTaskId?, days?, suggestedStart?, suggestedDue?, suggestionCauses?, linkType? }`,
 ordered by the date of the task:
@@ -1339,8 +1550,8 @@ otherwise). The rates are today's, through the same rate lookup as the reports. 
 line is priced once: its minutes at its rate, rounded half up to the cent, so that its
 hours times its rate are always its amount, on the page, on paper and in the CSV. The
 time report rounds every entry, so an invoice can differ from the report of the same
-entries with `approvedOnly` by a cent or so per line. Projects with a money budget and no hourly rate
-are fixed price and left out, and the draft's `leftOut` names them. Amounts are in cents
+entries with `approvedOnly` by a cent or so per line. The time of projects with a money budget and
+no hourly rate, which are fixed price, is left out, and the draft's `leftOut` names them. Amounts are in cents
 (`subtotalCents`, `taxCents`, `totalCents`, `rateCents`, `amountCents`), with the
 currency, the rates, the client's name and each line's project, task and person
 names copied onto the invoice, so that a later change of rate, currency, task or
@@ -1355,10 +1566,11 @@ line, and lose a line or be deleted, which releases the entries. `POST .../issue
 the next number of the organisation, under the lock on its row, so the numbers have
 no gaps and no doubles; after that every change answers `409 not_draft`. `POST
 .../credit` issues a credit note at once, with the next number and the lines negated,
-and releases the invoice's entries. A project with time on an invoice can't be deleted
+and releases the invoice's entries. A project with time or an expense on an invoice can't be deleted
 (`409 invoiced`), and a client with invoices is archived instead of deleted.
 `GET .../{id}/lines.csv` has the lines, escaped like every CSV the app writes, with the
-invoice's due date in the last column.
+invoice's due date and, last, the type of each line (`time` or `expense`) and the day of an
+expense.
 
 The due date (`dueOn`, `V43`) is fixed when the invoice is issued: the date typed on the
 draft (`PATCH` with `dueOn`, or `clearDueOn`), or the day of issue in the organisation's
@@ -1385,6 +1597,36 @@ were not announced yet, and sends the owners and managers one `INVOICE_OVERDUE` 
 opens the invoice (`notifications.invoice_id`), names no amount, and is in the app only
 unless somebody chooses mail. An invoice is announced once, also when it is paid and a
 payment is removed again.
+
+A draft also takes the billable expenses of the period that are on no line, those of
+fixed price projects included, and without any approval: one line each, of the `kind`
+`EXPENSE`, with the `date` and no `minutes` and no `rateCents`. The line does not say who
+spent it. An expense is linked to its line by a column of its own
+(`expenses.invoice_line_id`, `V44`) and released in the same three ways as time.
+
+### Expenses
+
+`/projects/{project}/expenses` is for the team (`403` for client viewers): `GET`, `POST`,
+and `PUT` and `DELETE` on `/{expense}`. A member's list has their own only, and an expense
+of somebody else answers `404`. Owners and managers have all of them and can add one for
+somebody else with `userId`. An expense is `date` (at most seven days ahead), `category`
+(`TRAVEL`, `ACCOMMODATION`, `MEALS`, `LICENCES`, `SOFTWARE`, `MATERIALS`, `SUPPLIERS` or
+`OTHER`), `description`, `amountCents` (more than zero, a million at most, in cents of the
+organisation's currency) and `billable`, which is on by default when the project has a
+client. A finished project takes no new ones and no changes (`400 project_done`), and one
+on an invoice or a draft can't be changed or deleted (`409 invoiced`).
+`GET /orgs/{org}/expenses.csv` with `from`, `to` and optionally `projectId` is for owners
+and managers.
+
+Nothing a member or a client viewer can read says what others spent. The money fields are
+left out for them as before, the activity log says that an expense was added and not what
+or how much, and the entry is only in the organisation's feed, which client viewers do not
+have. The health status of a project with a money budget and no hours budget goes by the
+money, so for them it is worked out from the time alone: otherwise adding an expense and
+watching at which amount the status turns would tell how much is left. So such a project
+can be off track for a manager and at risk for a member. The schedule alerts, which a
+member who leads the project gets, go by the time alone too, and owners and managers hear
+of the expenses from the budget alerts.
 
 ### Reports
 

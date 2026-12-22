@@ -1,13 +1,35 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, forkJoin, map, tap } from 'rxjs';
 import { messageOf } from '../../core/errors';
-import { Baseline, BaselineComparison, CriticalPath, DependencyType, Member, Phase, Project, ScheduleIssue, Task, TaskChange } from '../../core/models';
+import { Baseline, BaselineComparison, BulkTaskChange, CriticalPath, DependencyType, Member, Phase, Project, ScheduleIssue, Task, TaskChange } from '../../core/models';
 import { CalendarApi } from '../../core/calendar.api';
 import { OrgApi } from '../../core/org.api';
 import { ProjectApi } from '../../core/project.api';
-import { NewTask, TaskApi, TaskPatch } from '../../core/task.api';
+import { NewTask, TaskApi, TaskBulkEdit, TaskPatch } from '../../core/task.api';
 import { Holidays, NO_HOLIDAYS } from '../../shared/dates';
 import { brokenLinks } from './schedule-issues';
+
+/** The tasks after a change to several of them: the new versions in place, the deleted ones and their links gone. */
+export function applyBulk(tasks: Task[], result: BulkTaskChange): Task[] {
+  const updates = new Map([...result.changed, ...result.rescheduled].map((t) => [t.id, t]));
+  if (!result.deleted.length) {
+    return tasks.map((t) => updates.get(t.id) ?? t);
+  }
+  const deleted = new Set(result.deleted);
+  const lost = new Map<number, number>();
+  for (const t of tasks) {
+    if (t.parentId && deleted.has(t.id)) {
+      lost.set(t.parentId, (lost.get(t.parentId) ?? 0) + 1);
+    }
+  }
+  return tasks
+    .filter((t) => !deleted.has(t.id))
+    .map((t) => ({
+      ...t,
+      subtaskCount: t.subtaskCount - (lost.get(t.id) ?? 0),
+      predecessors: t.predecessors.filter((d) => !deleted.has(d.predecessorId)),
+    }));
+}
 
 /** Everything the project tabs share: the project, its plan and the team. Provided per project page. */
 @Injectable()
@@ -130,6 +152,25 @@ export class ProjectStore {
             .map((t) => ({ ...t, predecessors: t.predecessors.filter((d) => d.predecessorId !== id) })),
         );
         this.changed();
+      }),
+    );
+  }
+
+  /** One change to several tasks. A refused one leaves them as they are. */
+  changeTasks(ids: number[], edit: TaskBulkEdit): Observable<BulkTaskChange> {
+    const project = this.requireProject();
+    return this.tasksApi.bulk(project.id, ids, edit).pipe(
+      tap({
+        next: (result) => {
+          this.tasks.update((all) => applyBulk(all, result));
+          this.changed();
+          if (edit.status) {
+            // The columns of the board were renumbered, the cards that did not move included.
+            this.reloadTasks();
+          }
+        },
+        // Most likely somebody else has just deleted one of them. The list shows which are left.
+        error: () => this.reloadTasks(),
       }),
     );
   }
@@ -290,6 +331,14 @@ export class ProjectStore {
         }
       },
     });
+  }
+
+  /** A checklist changed: only its counts, since nothing in the plan depends on it. */
+  setChecklistCounts(taskId: number, checklistDone: number, checklistTotal: number): void {
+    const task = this.byId().get(taskId);
+    if (task && (task.checklistDone !== checklistDone || task.checklistTotal !== checklistTotal)) {
+      this.tasks.update((all) => all.map((t) => (t.id === taskId ? { ...t, checklistDone, checklistTotal } : t)));
+    }
   }
 
   reloadTasks(): void {
