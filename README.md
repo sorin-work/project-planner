@@ -227,6 +227,13 @@ the point is knowing whether a project will land on time and on budget.
   report by a cent or so per line. The invoice page prints on paper (the browser makes
   the PDF), and its lines download
   as CSV.
+- **Due dates and payments**: an invoice gets its due date when it is issued, from the
+  payment terms of the client or else of the organisation, or from a date typed on the
+  draft. Payments are added on the invoice page, all or a part of what is open. The list
+  shows whether an invoice is open, partly paid, paid, overdue or cancelled, can be
+  narrowed to one of these, and has what is open in total per currency. An overdue
+  invoice is told once to the owners and managers. Cancelling an invoice that was paid,
+  in part or in full, says what has to be paid back.
 - **Backups**: with Docker, an optional service dumps the whole database once a day
   and keeps the last seven dumps, and the same script puts one back. See
   [Backup and restore](#backup-and-restore).
@@ -289,6 +296,7 @@ dependencies, so they are tested in isolation:
 | `Utilisation`         | Billable time as a share of capacity, per person and in total        |
 | `ReportRange`         | This and last week or month from the organisation's date, or two dates |
 | `MissingTimesheets`   | Who has not submitted a finished week, and the limits on reminders   |
+| `PaymentRule`         | Whether an issued invoice is open, partly paid, paid, overdue or cancelled, and its due date |
 | `RateResolver`        | Picks the hourly rate for a piece of time                            |
 | `MentionParser`       | Finds @handles in comments (and ignores email addresses)             |
 | `Totp`                | The codes of an authenticator app (RFC 6238), a step of tolerance either way, each step once |
@@ -335,7 +343,8 @@ creates a demo agency, *Brightline Studio*, with eight projects at different sta
 planned), phases, milestones and about ninety tasks with dependencies, a year of
 time entries for five people, timesheets
 (older weeks approved, last week waiting for review, one sent back and one still a
-draft with a reminder), comments with mentions and some notifications, among them the
+draft with a reminder), two invoices to Globex Health, one paid and one late and half
+paid, comments with mentions and some notifications, among them the
 budget alert of the Globex patient portal, which is over its hours budget, and each
 person's two holidays of the year as time off (Tom is also away three days next week,
 which the workload shows). All dates are
@@ -468,8 +477,8 @@ a job (`NotificationMailer`, once a minute) mails what waits, one mail per perso
 everything of theirs that came in since. The job looks at every notification again
 before it mails it, and only marks it as done when it is read already, its type is no
 longer mailed to the person, they left the organisation, or they can no longer see
-what it is about (a project of another client, budgets or approvals after losing the
-manager role). A mail that fails is tried again after 1, 2, 4, 8 and 16 minutes and
+what it is about (a project of another client, budgets, approvals or invoices after
+losing the manager role). A mail that fails is tried again after 1, 2, 4, 8 and 16 minutes and
 then given up, which the log says. Several instances of the API can run the job at
 the same time. A run takes people one at a time, the one whose oldest waiting
 notification is oldest first and each once a round, so that one person's backlog does
@@ -484,7 +493,7 @@ The job only ever writes its own columns, so reading a notification while its ma
 on the way is never undone.
 
 The mails say what happened in fixed words, one line per notification with a link to
-the task, the project, the week or the approvals page: never the title of a task or
+the task, the project, the week, the invoice or the approvals page: never the title of a task or
 the words of a comment. They end with a link to the settings and, for each type in the
 mail, a link that stops the mails of that type. That link works without signing in:
 its token names the person and the type and is signed with a key of its own derived
@@ -1391,7 +1400,34 @@ no gaps and no doubles; after that every change answers `409 not_draft`. `POST
 .../credit` issues a credit note at once, with the next number and the lines negated,
 and releases the invoice's entries. A project with time on an invoice can't be deleted
 (`409 invoiced`), and a client with invoices is archived instead of deleted.
-`GET .../{id}/lines.csv` has the lines, escaped like every CSV the app writes.
+`GET .../{id}/lines.csv` has the lines, escaped like every CSV the app writes, with the
+invoice's due date in the last column.
+
+The due date (`dueOn`, `V43`) is fixed when the invoice is issued: the date typed on the
+draft (`PATCH` with `dueOn`, or `clearDueOn`), or the day of issue in the organisation's
+time zone plus the payment terms, 0 to 365 days. `paymentTermsDays` on the client wins over
+the one on the organisation, and without either there is no due date. A typed date that
+has passed answers `409 due_date_passed` on issuing. Invoices issued before `V43` have no
+due date and are never overdue. Terms that change later change no invoice.
+
+`POST .../{id}/payments` (`amountCents`, `paidOn`, `note`) adds a payment to an issued
+invoice, at most what is still open (`409 more_than_open`), with a day that is not in the
+future and at most a year before the issue. It takes the organisation's row and then the
+invoice's, as issuing and crediting do, so payments at the same moment never add up to too
+much. A payment is never changed; `DELETE .../{id}/payments/{paymentId}` removes one, and
+the activity log keeps a line, without the amount, since the whole team reads it. The state
+is worked out by `PaymentRule` and not stored: `CANCELLED` with a credit note, else `PAID`
+when nothing is open, else `OVERDUE` from the day after the due date, also when a part was
+paid, else `PARTLY_PAID` or `OPEN`. Drafts and credit notes have none. Every invoice in the
+list has its `state`, `paidCents`, `openCents` and `toPayBackCents`, what was paid on an
+invoice that was cancelled.
+
+`OverdueInvoices` looks once a day per organisation, on the first run of its day
+(`organisations.invoices_checked_on` lets one instance take it), for overdue invoices that
+were not announced yet, and sends the owners and managers one `INVOICE_OVERDUE` each. It
+opens the invoice (`notifications.invoice_id`), names no amount, and is in the app only
+unless somebody chooses mail. An invoice is announced once, also when it is paid and a
+payment is removed again.
 
 ### Reports
 

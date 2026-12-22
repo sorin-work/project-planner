@@ -63,6 +63,13 @@ const CURRENCIES = ['EUR', 'GBP', 'USD', 'RON', 'CHF', 'SEK'];
               <div class="field"><label for="o-rate">Default hourly rate</label>
                 <input id="o-rate" name="rate" type="number" min="0" [(ngModel)]="o.defaultHourlyRate" [disabled]="!org.isOwner()" /></div>
             }
+            @if (org.canManage()) {
+              <div class="field"><label for="o-terms">Payment terms (days)</label>
+                <input id="o-terms" name="terms" type="number" min="0" max="365" step="1" aria-describedby="o-terms-hint"
+                  [(ngModel)]="o.paymentTermsDays" [disabled]="!org.isOwner()" />
+                <p id="o-terms-hint" class="muted small">From issuing an invoice to its due date. Empty: no due date. A client can have
+                  terms of its own.</p></div>
+            }
             <div class="field span-2 checkbox">
               <label><input type="checkbox" name="autoReminders" [(ngModel)]="o.autoReminders" [disabled]="!org.isOwner()" />
                 Remind people of last week's timesheet on the first working day of the week</label>
@@ -196,6 +203,7 @@ export class SettingsPage {
         timezone: o.timezone,
         defaultHourlyRate: o.defaultHourlyRate,
         autoReminders: o.autoReminders,
+        ...(o.paymentTermsDays == null ? { clearPaymentTerms: true } : { paymentTermsDays: o.paymentTermsDays }),
       }),
       'Organisation saved.',
       () => this.auth.loadMe().subscribe(),
