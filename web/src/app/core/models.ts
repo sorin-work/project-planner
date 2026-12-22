@@ -306,6 +306,21 @@ export interface Dependency {
   type: DependencyType;
 }
 
+export type LabelColor = 'GREY' | 'RED' | 'ORANGE' | 'GREEN' | 'TEAL' | 'BLUE' | 'PURPLE' | 'PINK';
+
+/** A label as a task carries it. */
+export interface TaskLabel {
+  id: number;
+  name: string;
+  color: LabelColor;
+}
+
+/** A label in the organisation's list. */
+export interface Label extends TaskLabel {
+  /** On how many tasks it is, in all projects. */
+  taskCount: number;
+}
+
 export interface Task {
   id: number;
   projectId: number;
@@ -331,6 +346,8 @@ export interface Task {
   checklistDone?: number;
   checklistTotal?: number;
   loggedHours: number;
+  /** By name. Missing when the task has none. */
+  labels?: TaskLabel[];
 }
 
 /** One row of a file to import. The phase, the parent and the assignee are named, not given by id. */
@@ -396,6 +413,18 @@ export interface ChecklistItem {
 export interface TaskChange {
   task: Task;
   rescheduled: Task[];
+}
+
+/** What one change to several tasks did. */
+export interface BulkTaskChange {
+  /** The chosen tasks that are different now, without the ones that were like that already. */
+  changed: Task[];
+  /** Tasks that were not chosen and were pushed back because they wait for one that was. */
+  rescheduled: Task[];
+  /** Ids, those of the subtasks that went along included. */
+  deleted: number[];
+  /** Chosen tasks that could not be moved because they have no dates. */
+  withoutDates: { id: number; title: string }[];
 }
 
 export interface TaskTiming {

@@ -2,6 +2,7 @@ package com.projectplanner.task;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.projectplanner.common.ApiDocs;
+import com.projectplanner.label.LabelDtos.TaskLabelResponse;
 import com.projectplanner.schedule.DependencyType;
 import com.projectplanner.schedule.ScheduleCheck;
 import jakarta.validation.constraints.DecimalMax;
@@ -17,8 +18,12 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.stream.Stream;
 
 public final class TaskDtos {
+
+    /** The most labels one task can have. */
+    public static final int MAX_LABELS = 20;
 
     private TaskDtos() {
     }
@@ -34,7 +39,8 @@ public final class TaskDtos {
             LocalDate startDate,
             LocalDate dueDate,
             Long assigneeId,
-            boolean milestone) {
+            boolean milestone,
+            @Schema(description = "Labels of the organisation.") @Size(max = MAX_LABELS) List<@NotNull Long> labelIds) {
     }
 
     /**
@@ -56,11 +62,38 @@ public final class TaskDtos {
             Long assigneeId,
             @Schema(description = ApiDocs.CLEARS) boolean clearAssignee,
             Boolean milestone,
-            @Schema(description = "The place in its board column, counted from 0.") @Min(0) Integer position) {
+            @Schema(description = "The place in its board column, counted from 0.") @Min(0) Integer position,
+            @Schema(description = "All the labels the task has from now on. An empty list takes them all off, and leaving the field out keeps them.")
+            @Size(max = MAX_LABELS) List<@NotNull Long> labelIds) {
     }
 
     /** Moves a task by working days (negative is earlier), keeping its length in working days. Used by timeline drags. */
     public record ShiftRequest(@NotNull @Min(-3650) @Max(3650) Integer days) {
+    }
+
+    /** The most tasks one bulk change takes. */
+    public static final int MAX_BULK_TASKS = 200;
+
+    /**
+     * One change to several tasks of a project. The fields are those of {@link UpdateTaskRequest}
+     * and {@link ShiftRequest}, but exactly one of them may be sent.
+     */
+    @Schema(description = "The tasks and exactly one change. A flag counts as a change when it is true.")
+    public record BulkTaskRequest(
+            @NotNull @Size(min = 1, max = MAX_BULK_TASKS) List<@NotNull Long> taskIds,
+            TaskStatus status,
+            Long assigneeId,
+            @Schema(description = "Send true to leave the tasks with nobody.") boolean clearAssignee,
+            Priority priority,
+            Long phaseId,
+            @Schema(description = "Send true to take the tasks out of their phase.") boolean clearPhase,
+            @Schema(description = "Working days. Negative is earlier.") @Min(-3650) @Max(3650) Integer shiftDays,
+            @Schema(description = "Send true to delete the tasks with their subtasks.") boolean delete) {
+
+        int changes() {
+            return (int) Stream.of(status != null, assigneeId != null, clearAssignee, priority != null, phaseId != null, clearPhase,
+                    shiftDays != null, delete).filter(sent -> sent).count();
+        }
     }
 
     /** The most working days a lag or a lead can be. */
@@ -92,7 +125,9 @@ public final class TaskDtos {
                                Instant completedAt, Instant createdAt, Instant updatedAt,
                                List<DependencyResponse> predecessors, int subtaskCount,
                                @Schema(description = "How many items of its checklist are ticked, out of checklistTotal.") int checklistDone,
-                               int checklistTotal, double loggedHours) {
+                               int checklistTotal, double loggedHours,
+                               @Schema(description = "By name. Left out when the task has none.")
+                               @JsonInclude(JsonInclude.Include.NON_EMPTY) List<TaskLabelResponse> labels) {
     }
 
     public record DependencyResponse(long id, long predecessorId, long successorId, int lagDays, DependencyType type) {
@@ -104,6 +139,17 @@ public final class TaskDtos {
     /** A change to one task plus every dependant that had to move because of it. */
     public record TaskChange(TaskResponse task,
                              @Schema(description = "The tasks that were pushed back because they depend on this one. Empty when nothing had to move.") List<TaskResponse> rescheduled) {
+    }
+
+    /** What one change to several tasks did. */
+    public record BulkTaskChange(
+            @Schema(description = "The chosen tasks that are different now. One that was like that already is not among them.") List<TaskResponse> changed,
+            @Schema(description = "The tasks that were not chosen and were pushed back because they depend on one that was.") List<TaskResponse> rescheduled,
+            @Schema(description = "The ids of the tasks that were deleted, their subtasks included.") List<Long> deleted,
+            @Schema(description = "The chosen tasks that could not be moved because they have no dates.") List<TaskName> withoutDates) {
+    }
+
+    public record TaskName(long id, String title) {
     }
 
     /**

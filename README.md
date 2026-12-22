@@ -33,7 +33,7 @@ the point is knowing whether a project will land on time and on budget.
   budget, a money budget and an optional fixed hourly rate.
 - **Duplicate a project**: copy the plan of any project, a finished one included, into
   a new one: phases, tasks with their subtasks and checklists, milestones, links with their lag,
-  estimates, priorities, descriptions, budgets, colour and rate. You pick the day the
+  estimates, priorities, labels, descriptions, budgets, colour and rate. You pick the day the
   copy begins on, and every date keeps its distance from the first day of the plan in
   working days, so tasks are as long as they were and links hold as they did. Every
   task starts again as to do, with nothing ticked. Logged time, expenses, comments, notifications and activity are
@@ -95,10 +95,25 @@ the point is knowing whether a project will land on time and on budget.
   A finished task stays at its own dates: what is done is no longer a plan, so it has no
   float and is never critical, while the tasks that wait for it still follow it. When
   the plan ends with a finished task, no open task is critical, and the timeline says so.
+- **Labels**: "Waiting for the client", "Bug", "Copy": owners and managers make them in
+  the settings, in one of eight colours, and they are the same in every project.
+  Anybody on the team ticks them on a task. They are chips with their name in the list,
+  on the board's cards and in the task panel, and the List tab filters by one or several
+  (a task with any of them stays), kept in the address like the other filters. Client
+  viewers see the labels on the tasks they see. Deleting a label says first on how many
+  tasks it is and takes it off all of them.
 - **Views**: list grouped by phase, kanban board with drag and drop, and an SVG
   timeline (Gantt) with dependency arrows, the critical path, today line, collapsible
   phases and day/week/month zoom. Dependencies with a schedule issue are drawn red
   and dashed, and the toolbar counts the issues and lists them.
+- **Several tasks at once**: tick tasks in the list, one by one, a range with Shift or
+  all that are shown, and set their status, priority, phase or assignee, move them by
+  working days or delete them in one go, up to 200 at a time. Either all of them change
+  or none does. Tasks that are moved together keep their places relative to each other,
+  and what waits for them is pushed back once. Somebody who is given twenty tasks gets
+  one notification that says twenty. A filter that hides a ticked task unticks it, so
+  nothing is changed that is not on screen; only the subtasks of a deleted task go along
+  unseen, and the question before it counts them.
 - **Editing on the timeline**: drag a bar to move it, drag either end to change its
   start or due date, drag the dot after a bar onto another bar to make that one wait
   for it, and click an arrow to remove the link. After a link is dropped, a small menu
@@ -286,7 +301,7 @@ proxying (`web/proxy.conf.json`).
 The API is organised by feature under `api/src/main/java/com/projectplanner`:
 `auth`, `org` (organisations, members, invitations, rates), `client`, `project`
 (projects and phases), `task` (tasks, dependencies, critical path and schedule
-issue endpoints), `time`
+issue endpoints), `label`, `time`
 (entries, timers, timesheets, CSV export), `expense`, `invoice`, `workload`, `report` (project health,
 time and utilisation reports),
 `attachment`, `baseline`, `checklist`, `comment`, `notification`, `mail` (settings, the mails and the
@@ -980,6 +995,11 @@ Everything works from the keyboard, and what changes out of sight is read out:
 - **Import**: a modal dialog in three steps. Each step moves the focus to its heading, and
   what the check found is read out. Mistakes are in the cell of the row they belong to.
   Escape closes it, and what was pasted is still there when it opens again.
+- **Several tasks in the list**: every box is labelled with its task, and Shift with Space
+  takes a range as Shift with a click does. The number of ticked tasks is read out when it
+  changes, and so is what a change did. The change is picked first and sent with "Apply",
+  so going through a select with the arrow keys changes nothing. When the buttons go
+  because nothing is ticked any more, the focus stays on the bar.
 - **Board**: focus a card and press Alt with the arrow keys. Left and right change the
   status, up and down the place in the column. Each move is read out, and so is why a
   card did not move (it is at the edge, or only the team moves cards). Alt with an arrow
@@ -1008,8 +1028,8 @@ Three specs check this in CI:
 - `a11y.spec.ts` renders every page inside the shell, with an API that answers from
   fixtures (`src/testing/fixtures.ts`), and runs axe over it (`src/testing/axe.ts`). It
   does the same with the search dialog open, the menu open and a timer running, the
-  mention suggestions open, a page whose data could not be loaded, and as a member and
-  a client viewer. The
+  mention suggestions open, the lists of labels open, tasks ticked in the list, a page whose data could not be
+  loaded, and as a member and a client viewer. The
   only rule that is off is colour contrast, because jsdom computes no colours.
 - `contrast.spec.ts` reads `styles.css`, works out every text colour against its
   background in the light and the dark theme, hover and focus states included, and holds
@@ -1017,7 +1037,8 @@ Three specs check this in CI:
   `opacity` is multiplied into the colour. A `:hover:not(:disabled)` state is measured;
   only disabled states are exempt. The focus ring has to reach 3:1 on every background. A rule is only left
   out with a reason written next to it: the shapes that hold no text, and the avatar,
-  whose colours are measured on their own. That check is why `--muted`, `--primary`,
+  whose colours are measured on their own. The eight label colours are measured on their
+  own tint. That check is why `--muted`, `--primary`,
   `--good`, `--warning`, `--danger` and `--critical` are darker in the light theme than
   they were, and why text on a primary or danger background is dark in the dark theme
   (`--on-primary`, `--on-danger`).
@@ -1046,7 +1067,8 @@ from Hibernate's statistics, which are on in the test profile, and each has a fi
 bound. A change that queries per row fails there instead of getting slow later. The
 project list is ten statements, one of them for the links behind its count of
 schedule issues. Approving five weeks at once reads as much as approving one, and only
-writes more: a notification and a line in the activity log for each week.
+writes more: a notification and a line in the activity log for each week. One change to
+eighty tasks at once sends as many statements as one to six.
 
 A restore that is never tested is not a backup, so CI also runs
 `scripts/check-restore.sh` once the images are built. It is the only check that starts
@@ -1215,6 +1237,20 @@ can not both get through. Every count of working days in a request uses one cale
 the organisation (`calendar/OrgCalendars`, request-scoped, one query for the holidays),
 and the web app counts drags on the timeline with the same holidays (`shared/dates.ts`).
 
+`/orgs/{org}/labels` lists the labels with the number of tasks each is on (`taskCount`) for
+the team, and takes `POST`, `PUT /{id}` and `DELETE /{id}` from owners and managers. A client
+viewer does not get the list, since a name can be about another client, and sees the labels
+on the tasks of their projects. A name is unique in the organisation whatever its case
+(`409 label_taken`, also when two requests ask for it at once): `labels.name_key` holds it
+in lower case under a unique constraint, which H2 and PostgreSQL both have. A task takes
+`labelIds` when it is created or changed. In a change it is all the labels the task has from
+now on: left out it keeps them, and an empty list takes them off. An id that is not a label
+of the organisation is `400 unknown_label`, and a task has at most 20. A task answers with
+its `labels` by name, or without the field when it has none. The labels of a whole task list
+are one query (`QueryCountTest`). A change locks the project's row and then the labels it
+puts on, and deleting a label locks the organisation and then the projects that use it, so
+the two wait for each other in the usual order.
+
 `GET /orgs/{org}/projects` answers with each project and a summary of its health, in a
 fixed number of statements however many projects, tasks and entries there are: the
 tasks of all listed projects come in one query, their time in one query grouped by
@@ -1232,6 +1268,19 @@ The start moves by that many working days and the due date keeps the task's leng
 working days, so a Thursday to Friday task shifted by 1 runs Friday to Monday. The
 result is not pulled onto a working day afterwards: a Monday start shifted by -1 is
 the Friday before.
+
+`POST /projects/{id}/tasks/bulk` takes `{ "taskIds": [...] }` with up to 200 ids and
+exactly one change: `status`, `priority`, `assigneeId` or `clearAssignee`, `phaseId` or
+`clearPhase`, `shiftDays`, or `delete`. None or more than one is `400 one_change`. It is
+one transaction under the project's row lock, so an id that is not in the project
+(`400 unknown_task`) leaves every task as it was. It answers with
+`{ changed, rescheduled, deleted, withoutDates }`: tasks that were like that already are
+not in `changed` and get no new `updatedAt`. With `shiftDays` all the chosen tasks move
+first, a parent and its subtask once each, and then the rest of the plan is pushed once.
+A chosen task is never pushed on top of its move. When the plan then contradicts itself,
+because a task between two chosen ones stayed behind on a move to an earlier day, that is a
+schedule issue, as when one task is moved in front of what it waits for. A chosen
+parent does not move or change its subtasks along, except that they are deleted with it.
 
 `POST /projects/{id}/duplicate` copies the plan of a project into a new one and answers
 with it (`201`, status `PLANNED`). It is for owners and managers who can see the source.

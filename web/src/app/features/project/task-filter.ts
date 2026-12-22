@@ -1,4 +1,4 @@
-import { Priority, Task, TaskStatus } from '../../core/models';
+import { Priority, Task, TaskLabel, TaskStatus } from '../../core/models';
 import { PRIORITIES, TASK_STATUSES } from '../../shared/format';
 
 /** What the List tab is narrowed down to. Everything unset shows every task. */
@@ -10,9 +10,11 @@ export interface TaskFilter {
   priority: Priority | null;
   hideDone: boolean;
   mineOnly: boolean;
+  /** Label ids. A task with any one of them passes. Empty for no filter. */
+  labels: number[];
 }
 
-export const NO_FILTER: TaskFilter = { text: '', assignee: null, status: null, priority: null, hideDone: false, mineOnly: false };
+export const NO_FILTER: TaskFilter = { text: '', assignee: null, status: null, priority: null, hideDone: false, mineOnly: false, labels: [] };
 
 /** The filter as it stands in the address, so that it survives a reload and comes back with the back button. */
 export function filterFromParams(params: { get(name: string): string | null }): TaskFilter {
@@ -26,7 +28,13 @@ export function filterFromParams(params: { get(name: string): string | null }): 
     priority: priority !== null && PRIORITIES.includes(priority) ? priority : null,
     hideDone: params.get('done') === 'hide',
     mineOnly: params.get('mine') === '1',
+    labels: idsIn(params.get('labels')),
   };
+}
+
+/** The ids in "3,7", each once. Anything that is not an id is left out. */
+function idsIn(value: string | null): number[] {
+  return [...new Set((value ?? '').split(',').filter((id) => /^\d+$/.test(id)).map(Number))];
 }
 
 /** The query parameters for a filter. Null takes a parameter out of the address. */
@@ -38,6 +46,7 @@ export function filterToParams(filter: TaskFilter): Record<string, string | null
     priority: filter.priority,
     done: filter.hideDone ? 'hide' : null,
     mine: filter.mineOnly ? '1' : null,
+    labels: filter.labels.join(',') || null,
   };
 }
 
@@ -53,7 +62,8 @@ export function matchesFilter(task: Task, filter: TaskFilter, me: number | undef
     (filter.status === null || task.status === filter.status) &&
     (filter.priority === null || task.priority === filter.priority) &&
     (!filter.hideDone || task.status !== 'DONE') &&
-    (!filter.mineOnly || (me !== undefined && task.assigneeId === me))
+    (!filter.mineOnly || (me !== undefined && task.assigneeId === me)) &&
+    (!filter.labels.length || (task.labels ?? []).some((label) => filter.labels.includes(label.id)))
   );
 }
 
@@ -98,4 +108,17 @@ export function assigneesOf(tasks: Task[]): { id: number; name: string }[] {
     }
   }
   return [...names].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * The labels on these tasks, by name, for the label filter. One that is filtered by and is on
+ * no task any more is kept at the end, so that it can be unticked.
+ */
+export function labelsOf(tasks: Task[], filtered: number[] = []): TaskLabel[] {
+  const labels = new Map<number, TaskLabel>();
+  for (const label of tasks.flatMap((task) => task.labels ?? [])) {
+    labels.set(label.id, label);
+  }
+  const gone = filtered.filter((id) => !labels.has(id)).map((id): TaskLabel => ({ id, name: 'A label on no task here', color: 'GREY' }));
+  return [...[...labels.values()].sort((a, b) => a.name.localeCompare(b.name)), ...gone];
 }

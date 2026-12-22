@@ -9,6 +9,7 @@ import { Delivery, NotificationPreferences, NotificationType, Organisation } fro
 import { OrgApi } from '../../core/org.api';
 import { OrgContext } from '../../core/org-context.service';
 import { HolidaysCard } from './holidays.card';
+import { LabelsCard } from './labels.card';
 import { TwoFactorCard } from './two-factor.card';
 import { BackupLine, backupLine } from './backup-line';
 import { NOTIFICATION_LABELS, deliveriesFor, deliveryLabel } from './notification-labels';
@@ -18,7 +19,7 @@ const CURRENCIES = ['EUR', 'GBP', 'USD', 'RON', 'CHF', 'SEK'];
 
 @Component({
   selector: 'app-settings-page',
-  imports: [FormsModule, HolidaysCard, TwoFactorCard, Announce],
+  imports: [FormsModule, HolidaysCard, LabelsCard, TwoFactorCard, Announce],
   template: `
     <h1>Settings</h1>
     @if (message()) {
@@ -85,6 +86,7 @@ const CURRENCIES = ['EUR', 'GBP', 'USD', 'RON', 'CHF', 'SEK'];
       }
       @if (org.canManage()) {
         <app-holidays-card />
+        <app-labels-card />
       }
       @if (backup(); as line) {
         <section class="card">

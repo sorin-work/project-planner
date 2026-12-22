@@ -171,7 +171,7 @@ final class ImportPlan {
 
     private Row draft(Project project, int number, ImportRow source, Instant now) {
         CreateTaskRequest request = new CreateTaskRequest(source.title() == null ? "" : source.title(), source.description(), null, null,
-                source.status(), source.priority(), source.estimateHours(), source.startDate(), source.dueDate(), null, source.milestone());
+                source.status(), source.priority(), source.estimateHours(), source.startDate(), source.dueDate(), null, source.milestone(), null);
         Row row = new Row(number, source, TaskService.draft(project, request, now));
         validator.validate(request).forEach(violation -> refused(row, violation.getPropertyPath().toString(), violation));
         try {
