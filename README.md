@@ -942,12 +942,13 @@ transaction of the change, so a rollback takes it back and no request waits for 
 Budget and schedule messages are the texts of the notifications, once per crossing for
 each channel, also when nobody is notified. A task that is created as done is not
 announced, only one that is marked done, and a milestone is announced as reached and not
-as a task too. Several tasks marked done at once are one line that names the first five. `ChatDispatcher` sends what waits every ten seconds, up to five lines a
-channel and round, in order. It claims the lines in a short transaction with
-`FOR UPDATE SKIP LOCKED`, as the notification mails do, and has no transaction open during
-the call. Before a line is sent, the channel is asked again whether it wants it, so an
-event that was unticked, or a channel that was paused, is quiet at once. What is sent is
-removed from the outbox.
+as a task too. Several tasks marked done at once are one line that names the first five.
+`ChatDispatcher` sends what waits every ten seconds, up to five lines a channel and
+round, in order. It claims the lines in a short transaction with `FOR UPDATE SKIP
+LOCKED`, as the notification mails do, and has no transaction open during the call.
+Before a line is sent, the channel is asked again whether it wants it, so an event that
+was unticked, or a channel that was paused, is quiet at once. What is sent is removed
+from the outbox.
 
 When a message does not arrive:
 

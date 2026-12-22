@@ -54,16 +54,16 @@ couple of weekends, **L** several weeks of spare time.
 | 31  | Attachments on comments and pasted images  | Maybe | both     | M    | -          |
 | 32  | Placeholder people in the plan             | Maybe | both     | L    | -          |
 | 33  | Search for a large organisation            | Maybe | backend  | M    | -          |
-| 34  | Slack and other chat channels              | Next  | both     | M    | -          |
-| 35  | Personal API tokens                        | Next  | both     | M    | -          |
-| 36  | Two-factor sign-in                         | Next  | both     | M    | -          |
-| 37  | Labels on tasks                            | Next  | both     | M    | -          |
-| 38  | Checklists on tasks                        | Next  | both     | S    | -          |
-| 39  | Import tasks from a CSV file               | Next  | both     | M    | -          |
-| 40  | Change several tasks at once               | Next  | both     | M    | -          |
-| 41  | Due dates and payments on invoices         | Next  | both     | M    | -          |
-| 42  | Expenses                                   | Next  | both     | L    | -          |
-| 43  | All projects on one timeline               | Next  | both     | M    | -          |
+| 34  | Slack and other chat channels              | Shipped | both     | M    | -          |
+| 35  | Personal API tokens                        | Shipped | both     | M    | -          |
+| 36  | Two-factor sign-in                         | Shipped | both     | M    | -          |
+| 37  | Labels on tasks                            | Shipped | both     | M    | -          |
+| 38  | Checklists on tasks                        | Shipped | both     | S    | -          |
+| 39  | Import tasks from a CSV file               | Shipped | both     | M    | -          |
+| 40  | Change several tasks at once               | Shipped | both     | M    | -          |
+| 41  | Due dates and payments on invoices         | Shipped | both     | M    | -          |
+| 42  | Expenses                                   | Shipped | both     | L    | -          |
+| 43  | All projects on one timeline               | Shipped | both     | M    | -          |
 | 44  | Outgoing webhooks                          | Later | both     | M    | 34, 35     |
 | 45  | Recurring tasks                            | Later | both     | M    | -          |
 | 46  | Follow a task                              | Later | both     | S    | -          |
@@ -100,7 +100,7 @@ A few things hold for every item:
 - Never call `LocalDate.now()`. Inject the `Clock` and ask
   `Organisation.today(clock)`, so that "today" is the organisation's day.
 - Schema changes are Flyway files in `api/src/main/resources/db/migration`
-  (the latest is `V37`). The API tests run the same files on H2 in PostgreSQL
+  (the latest is `V44`). The API tests run the same files on H2 in PostgreSQL
   mode, so the SQL has to be plain enough for both: no `tsvector`, `jsonb`,
   partial indexes or Postgres-only functions. Where an item needs a migration
   I have written down a version number for it, so that two items in progress
@@ -170,268 +170,9 @@ A few things hold for every item:
 
 ## Next
 
-Items 34 to 43. Each one is a gap that somebody running a small agency on this
-app meets in the first month, and none of them waits for another.
-
-### 34. Slack and other chat channels
-
-Teams live in a chat. A budget alert that waits behind the bell is read the
-next morning, and nothing the app says can reach a channel today: item 12
-stops at mail, which goes to one person at a time.
-
-- Incoming webhooks, the one thing Slack, Mattermost and Discord have in
-  common: the app posts a line of text to an address the channel's owner made.
-  No app to register, no OAuth, nothing that Slack calls back.
-- Data (`V38__create_chat_channels.sql`): `chat_channels` (organisation, kind
-  `SLACK`, `MATTERMOST` or `DISCORD`, a name, the address, an optional project,
-  the events it wants, on or off, the last success and the last failure) and
-  `chat_messages`, an outbox with attempts, a retry time and a claim, as the
-  notifications have for mail (`NotificationMailer`).
-- Events, each a box to tick: a task was done, a milestone was reached, a
-  project went off track or will end late, the hours budget passed 80 or 100%,
-  the money budget did, a week was submitted. A channel without a project hears about
-  all of them. The money one is off until somebody ticks it and says that
-  everybody in the channel will see the amount.
-- A channel is not a person, so `Notifier` is the wrong door: it would send one
-  line per recipient. A `ChatPoster` queues one message per channel in the
-  transaction of the change, and the job sends it after the commit, so a slow
-  Slack never holds up a request.
-- Owners and managers manage them on the Settings page: add, "Send a test
-  message", pause, remove. The address is a secret, since whoever has it can
-  post. It is stored encrypted with a key derived from `JWT_SECRET` (as
-  `SignedLinks` and `UnsubscribeLinks` derive theirs) and is never sent back,
-  only its last four characters.
-- Tricky: the server now calls an address that a user typed. Slack and Discord
-  are held to their own hosts over https. Mattermost runs anywhere, so its
-  hosts have to be named by whoever runs the server
-  (`CHAT_WEBHOOK_HOSTS`), and without that the kind is not offered. Redirects
-  are not followed.
-- Tricky: what is in a title. `&`, `<` and `>` are escaped for Slack, and
-  `@everyone` or `<!channel>` in a task's title must not wake up a channel.
-- Tricky: failing. `429` waits for `Retry-After`, a server error is tried again
-  a few times with a longer pause, and `404` or `410` (the webhook was removed)
-  switches the channel off and says so on the Settings page.
-- Undecided: commands from Slack ("/log 2h"), which need a public address and
-  Slack's signing secret. Not here.
-
-### 35. Personal API tokens
-
-The API has a reference (item 7), but the only way in is the token of a login,
-which lasts a week and can do everything. A script that logs time from a
-calendar has to keep a password.
-
-- Data (`V39__create_api_tokens.sql`): `api_tokens` (user, name, a hash of the
-  token, its last four characters, read only or read and write, created, last
-  used, expires). The token is shown once, starts with `pp_` so that secret
-  scanners can find it, and is 32 random bytes like `LinkToken`.
-- Sent as `Authorization: Bearer pp_...`, like the login token. It acts as the
-  person, so every check in `OrgAccess` holds as it is.
-- A read only token is refused with `403 read_only_token` on anything but
-  `GET` and `HEAD`, in one filter and not in every resource.
-- A token cannot reach the account itself: changing the password, two-factor
-  sign-in, or making another token.
-- On the Settings page: a list with "last used", a form with a name, the access
-  and how long it lasts (30, 90 days, a year), and Revoke. A new password
-  ends the tokens too, as it ends the sessions.
-- Tricky: `quarkus-smallrye-jwt` reads every bearer token as a JWT. A
-  mechanism in front of it takes the ones that start with `pp_` and leaves the
-  rest alone. `CurrentUser.id()` stays the one place that says who is asking.
-- Tricky: "last used" must not write a row on every request. Once an hour is
-  enough.
-- Undecided: tokens of an organisation rather than of a person, for a server
-  that outlives an employee. Not until somebody needs it.
-
-### 36. Two-factor sign-in
-
-Item 22 made guessing slow. A password that leaked somewhere else still opens
-every client's project, and the item before this one adds tokens that are
-worth stealing.
-
-- Time-based codes (RFC 6238), which every authenticator app reads: SHA-1, six
-  digits, thirty seconds. It is an HMAC and a few lines, so no library: a plain
-  class with the test vectors of the RFC.
-- Data (`V40__add_two_factor.sql`): on `users` the secret, encrypted with a key
-  derived from `JWT_SECRET`, when it was turned on, and the last time step that
-  was used, so that a code works once. `recovery_codes` with ten hashes.
-- Turning it on: Settings asks for the password, shows the secret as a QR code
-  and as text, and only a right code turns it on. Then the ten recovery codes
-  are shown once. Turning it off needs the password and a code.
-- Signing in: a right password answers `401 two_factor_required` with a
-  challenge that lasts five minutes, and `POST /api/auth/two-factor` takes the
-  challenge and a code. The challenge is no login token, so it opens nothing.
-- Tricky: a million codes is not many. Wrong codes count against the same
-  limits as wrong passwords (`LoginLimits`).
-- Tricky: a reset link must not go around it. After a reset the sign-in still
-  asks for a code. Whoever lost the phone and the codes needs the operator of
-  the server, and the README says how.
-- Tricky: the QR code is drawn in the browser. The content security policy
-  allows no outside image, and the secret must not go to one anyway.
-- Undecided: an organisation that asks all of its members for it. A follow-up.
-
-### 37. Labels on tasks
-
-Status, priority and phase are the only ways to sort a plan. "Waiting for the
-client", "bug" and "copy" end up in the titles.
-
-- Data (`V41__create_labels.sql`): `labels` (organisation, name, unique without
-  regard to case, colour from a fixed list) and `task_labels`.
-- The labels belong to the organisation, so that "Waiting for the client" is
-  the same thing in every project. Anybody in the team puts them on a task,
-  owners and managers make, rename and delete them, in Settings.
-- `labelIds` on creating and changing a task, `labels` in the answer. Chips on
-  the list, on the board's cards and in the task panel, and a filter in the
-  List tab (`task-filter.ts`) that is kept in the address like the others.
-- Tricky: the task list is one query per kind of thing, held by
-  `QueryCountTest`. The labels of all tasks of a project are one more, never
-  one per task.
-- Tricky: a colour alone says nothing to somebody who cannot tell them apart.
-  The name is always there, and the colours pass item 5's contrast in both
-  themes.
-- A duplicated project keeps its labels. A client viewer sees them.
-- Undecided: labels on projects. Later, with the same table.
-
-### 38. Checklists on tasks
-
-A subtask is a task: it has dates, an assignee, a place in the workload. "Send
-the invoice, tell the client, archive the folder" is not three tasks, and
-today it is a list with dashes in the description that nobody can tick.
-
-- Data (`V42__create_checklist_items.sql`): `checklist_items` (task, text,
-  done, position, who ticked it and when).
-- In the task panel, under the description: add with Enter, tick, change,
-  remove, move up and down with buttons and by dragging. Pasting several lines
-  adds several items.
-- "3/5" on the board's card and in the list, from one grouped query for the
-  whole project.
-- Nothing else knows about them. Progress stays by estimate, and a task with
-  open items can be done: the panel says how many are open, and does not stop
-  anybody.
-- A duplicated project copies the items unticked, which is what makes a
-  checklist in a template worth writing.
-- Tricky: two people ticking at the same moment. Each tick is a request about
-  one item, never the whole list sent back.
-- A client viewer sees the items and cannot tick them.
-- Undecided: turning an item into a subtask. Useful, small, not in the first
-  version.
-
-### 39. Import tasks from a CSV file
-
-Nobody starts from an empty app. The plan is in a spreadsheet, or comes out of
-another tool as CSV, and typing in eighty tasks is the reason to stay there.
-
-- On the List tab, "Import": pick a file or paste rows, say which column is
-  which, look at what will happen, and import.
-- Columns: title (the only one needed), description, phase, parent, assignee
-  (email or name), status, priority, estimate, start, due, milestone. The usual
-  names of other tools are recognised, and each can be set by hand.
-- `POST /api/projects/{projectId}/tasks/import` with the rows as read, and a
-  `dryRun` flag. The answer lists per row what would be made and what is wrong
-  with it. All of it or nothing: a file with a mistake imports no task.
-- A phase that does not exist is made. A person who does not exist is a
-  mistake, named with the row, and "leave unassigned" is one choice for all.
-- Tricky: dates. `03/04/2026` is two different days. The format is guessed
-  from the whole column and shown, and when the column fits both, the page asks.
-- Tricky: the reader. Quotes, line breaks inside a quote, semicolons (what
-  Excel writes in half of Europe) and a byte order mark. A small class next to
-  the page, with a test, in the browser: the API gets rows, not a file.
-- Tricky: a thousand rows are one activity entry and one notification per
-  person, not a thousand, and a fixed number of reads.
-- Undecided: links between tasks. A "waits for" column with row numbers would
-  do. The first version leaves it out.
-
-### 40. Change several tasks at once
-
-Moving six tasks to the next phase is six panels. A project that starts two
-weeks later is worse.
-
-- Boxes in the List tab, with "all that are shown" and Shift for a range, and a
-  bar with what can be done to them: status, assignee, priority, phase, move by
-  working days, delete.
-- `POST /api/projects/{projectId}/tasks/bulk` with the ids and one change, in
-  one transaction under the project's row lock: all or nothing.
-- Moving by days goes through `Rescheduler` once with all of them as the
-  changed ones, not one after the other. A task that is moved and also waits
-  for another moved task must move once.
-- Tricky: notifications. Twenty tasks given to one person are one notification
-  that says twenty, and one line in the activity.
-- Tricky: deleting takes the subtasks and the files along, through
-  `TaskService.delete`. The question says how many tasks and subtasks go.
-- Tricky: a selection outlives what is on the screen. Changing a filter drops
-  the tasks that are no longer shown from it, so that nothing is changed that
-  nobody sees.
-- Undecided: the same on the board. The list is where people clean up.
-
-### 41. Due dates and payments on invoices
-
-Item 27 ends when an invoice is issued. Whether it was paid is the question
-that matters, and it lives in a spreadsheet again.
-
-- Data (`V43__add_invoice_payments.sql`): `due_on` on `invoices`, the terms in
-  days on the organisation and on the client (the client's wins), and
-  `invoice_payments` (invoice, amount in cents, the day, a note, who).
-- An issued invoice still never changes. The due date is set when it is issued,
-  and payments are rows next to it. The state is worked out and not stored:
-  open, partly paid, paid, overdue, cancelled.
-- The invoice page has "Add a payment", with what is still open filled in. The
-  list has the state, a filter and what is open in total, per currency.
-- An overdue invoice is told once to the owners and managers, by a daily pass
-  like the one of `ScheduleAlerts`, with a new `NotificationType`.
-- Tricky: a payment is money that arrived. It can be removed with a line in the
-  activity, never edited.
-- Tricky: a credit note cancels an invoice that may be paid in part. Such an
-  invoice is cancelled and says what has to be paid back.
-- Undecided: reminders to the client by mail. The app has never written to a
-  client on its own, and I would not start with a reminder.
-
-### 42. Expenses
-
-Stock photos, fonts, a flight. They eat the budget and belong on the invoice,
-and the app only knows about hours, so the money burn of a project is too low
-by exactly the things nobody remembers.
-
-- Data (`V44__create_expenses.sql`): `expenses` (organisation, project, who, the
-  day, a category from a short list, a description, the amount in cents of the
-  organisation's currency, billable, and the invoice line it is on).
-- An Expenses tab in the project: anybody in the team adds their own, owners
-  and managers anybody's. Members see their own amounts and nobody else's.
-- A billable expense counts as spent against the money budget, through
-  `BudgetCalculator`, so that the overview, the health and `BudgetAlerts` agree.
-- Invoices: a draft takes the billable expenses of the period that are on no
-  invoice, one line each, under the locks `InvoiceService` has. A credit note
-  releases them like time.
-- A CSV of the expenses for a range, for owners and managers.
-- Tricky: money is shown to those who manage. The burn a member sees is hours,
-  and the tab must not tell them a total.
-- Tricky: an expense on an invoice is locked, as invoiced time is, and its
-  project cannot be deleted.
-- Undecided: receipts. The files of item 18 belong to tasks. A photo of a
-  receipt is the first thing people will ask for, and a follow-up.
-- Undecided: approval. A small team trusts its people; not here.
-
-### 43. All projects on one timeline
-
-The timeline shows one project. "Can we start in March?" is a question about
-all of them at once, and the answer is in five browser tabs.
-
-- A page `/timeline`: a row per project, grouped by client or by lead, with a
-  bar from the first start to the last due date, the project's end date as a
-  mark, its milestones, and the colour of its health. A click opens the
-  project's timeline.
-- `GET /api/orgs/{orgId}/portfolio`: per project the dates, the forecast end,
-  progress, health and milestones, in a fixed number of queries
-  (`QueryCountTest`).
-- Filters for the status, the client and the lead, in the address. Finished
-  projects are hidden to begin with.
-- Read only. Moving a whole project from here is `PlanShift`, and a slip of the
-  mouse would move two hundred dates.
-- Reuses the scale and the header of `gantt-layout.ts`, not the component,
-  which is about one plan and its links.
-- Tricky: a project without dates still has a row, which says so. Leaving it
-  out would hide the one that needs planning.
-- Tricky: a drawing says nothing to a screen reader. The same rows are there as
-  a table, as the bars of item 5 have their labels.
-- A client viewer sees the projects of their client, without the lead filter.
-- Undecided: people on the same page. The workload answers that today.
+Nothing is in this group at the moment: items 34 to 43 were, and all of them
+have shipped. The smaller ones under Later (46, 51, 54 and 56) are where I would
+go on.
 
 ## Later
 
@@ -1644,3 +1385,266 @@ and the link type is never guessed from where on the bar it was dropped. Decided
 resizing a parent leaves its subtasks where they are, and the schedule issue says
 when one falls outside. Still open, as the item said: real drags, scrolling and
 focus can only be checked in a browser (item 30).
+
+### 34. Slack and other chat channels
+
+Owners and managers connect channels of Slack, Discord or Mattermost on the
+Settings page with the address of an incoming webhook, for one project or for
+all, tick what each hears about, send a test message, pause and remove them
+(`chat_channels`, `V38`, at most twenty per organisation). `ChatPoster` writes
+one line per channel into `chat_messages` in the transaction of the change,
+from `TaskService`, `BudgetAlerts`, `ScheduleAlerts` and `TimesheetService`,
+and `ChatDispatcher` sends them every ten seconds with claims like
+`NotificationMailer` and no transaction open during the call. The address is
+encrypted by `common/SecretBox` with a key derived from `JWT_SECRET`; another
+secret makes it unreadable, and the channel switches itself off and asks for it
+again. `ChatAddresses` only lets `https` through to Slack's and Discord's own
+hosts and to those in `CHAT_WEBHOOK_HOSTS`, when an address is saved and before
+every message; no redirect is followed and no answer is read. Different from
+the design: the retry time is on the channel and not on the message, since
+`Retry-After` holds for everything that goes to the webhook, and every line
+that waited through six tries is given up together; a line that was sent is
+removed from the outbox; `401` switches a channel off as `404` and `410` do,
+since that is Discord's answer to a token it does not know. Decided: a
+milestone is announced as reached and not as a task too; a task created as done
+is not announced; several tasks finished at once (item 40) are one line that names
+the first five; submitted weeks belong to no project, so only a channel for
+all projects can tick them; a line is checked against the channel's settings
+again before it is sent. Still open: commands from Slack; Mattermost answers
+`400` for a removed webhook as for a bad message, so such a channel shows the
+refusal but stays on; Slack's hosts for governments are not on the list.
+
+### 35. Personal API tokens
+
+A person makes tokens for their own scripts on the Settings page: a name, read
+only or read and write, 30 days, 90 days or a year. The token is shown once,
+starts with `pp_`, and is sent like the login token. `ApiTokenMechanism` takes
+the tokens with that prefix before smallrye-jwt sees them and leaves everything
+else alone; the lookup takes the place of the session check, so a request costs
+as many statements as before. What a token may not do is in one filter,
+`ApiTokenFilter`: a read only one gets `403 read_only_token` on anything but
+`GET` and `HEAD`, and none reaches an endpoint marked `@SignInOnly` (the
+password, two-factor sign-in and the tokens themselves, `403
+token_not_allowed`). `CurrentUser` learns whom a token stands for from that
+filter only, so a request that got around it is not signed in. Expired, revoked
+and unknown tokens answer the same 401. A new password deletes them all, and so
+does turning on two-factor sign-in, since one that somebody else made before
+would go on without a code. Creating one locks the account's row, so that a
+token made at that moment does not slip past it.
+
+Different from the design: revoking deletes the row, there is no column for it.
+The API takes any lifetime from 1 to 365 days, the page offers the three.
+Decided: the method alone says what is a read, so the two `POST`s that change
+nothing (recent search hits, the link to download an attachment) are refused for
+a read only token. A test wants `@SignInOnly`, or a decision against it, on
+everything under `/api/me`. "Last used" can be up to an hour behind.
+
+Still open: tokens of an organisation, as the item said, tokens for one
+organisation or project only, and a mail when a token was made or is about to
+expire.
+
+### 36. Two-factor sign-in
+
+`V40` (the sealed secret, since when it is on, the last used step and the count
+of wrong codes on `users`, and `recovery_codes`), `Totp` with the vectors of
+RFC 6238, `TwoFactor` for the rules, `TwoFactorChallenges` for the second step
+and `TwoFactorResource` at `/api/me/two-factor`. The secret is encrypted by
+`SecretBox` (AES-GCM, a key per use from `JWT_SECRET`). The settings turn it on
+with the password and a first code, show ten recovery codes once, make new ones
+and turn it off. The sign-in page and the invitation page ask for the code
+after the password. A code is checked with the account's row locked, together
+with what it allows, so it works once. The QR code is SVG from an encoder of
+our own (`shared/qr.ts`), loaded only when it is drawn, and tested against two
+other encoders. `User` now writes only the columns that changed, since a name
+saved at the same moment could have put back a token version or two-factor
+sign-in that was just changed. Different from the design: wrong codes count
+like wrong passwords, and past twenty of them the whole account waits, not only
+the address. A new address gets a free try each, and whoever has a network of
+them would not need long for a million codes. That can hold back the codes of
+the owner too, while somebody who knows the password goes on, so recovery codes
+do not wait for it, and a new password stops it. A reset does not clear that
+count. Decided: turning it on ends every other session and every API token, so
+every session of such an account has shown a code, and a change of password
+gives its new token without asking again; the sign-in answers `401
+two_factor_required` with the challenge in the error body; turning it off and
+new recovery codes take a recovery code too; no demo account has it on, since
+nobody could sign in to it. Still open: an organisation that asks all of its
+members for it, a mail when it is turned on or off or a recovery code was used,
+and passkeys. Whoever lost the phone and the codes needs the operator, with a
+statement from the README.
+
+### 37. Labels on tasks
+
+Labels of the organisation, in the `label` package and `V41`: `labels` with a
+colour out of eight and `task_labels`. Owners and managers make, rename,
+recolour and delete them on a card in Settings, and everybody on the team ticks
+them on a task in its panel. They are chips with their name in the list, on the
+board's cards (three, and a chip that counts and names the rest) and in the
+panel, and the List tab filters by several, any of them, kept in the address. A
+name is unique whatever its case through a lower-case column, and a second one at
+the same moment is `409 label_taken`. `labelIds` in a change is all the labels of
+the task from then on: left out it keeps them, empty takes them off, and at most 20
+fit. The labels of a whole task list are one query; the dashboard sends one more
+for the same reason. Deleting a label asks first with the number of tasks it is on,
+read at that moment, locks the projects that use it and takes it off. A copied
+project keeps its labels in one statement. The colours are measured in both
+themes from the stylesheet. Different from the design: a client viewer sees the
+labels on the tasks of their projects but not the organisation's list, because a
+name can be about another client. Decided: a task without labels has no `labels`
+field, the way other empty values are left out, and renaming and deleting go into
+the activity log while putting a label on a task does not. Still open: labels on
+projects, on the My tasks page and in the search.
+
+### 38. Checklists on tasks
+
+A list to tick off on every task, in the `checklist` package and `V42`. In the
+task panel, under the description: Enter adds and stays in the field, a pasted
+list becomes one item per line without its bullets, numbers and boxes, and an
+item is ticked, changed, removed, and moved with buttons or by dragging. A
+tick shows at once and is taken back with a message when it is refused. The
+board and the list show "✓ 3/5" from one grouped query for the whole project,
+and follow without loading the tasks again. A copied project has the items
+unticked, in one more statement. Client viewers see all of it and change
+nothing. A list holds 100 items of up to 500 characters. Different from the
+design: "✓ 3/5" instead of "3/5", because the board's card already counts
+subtasks with a box; and the item says next to its text who ticked it.
+Decided: every change takes the task's row and only then reads the list, so
+two people who add or move at once get places of their own and a move never
+writes back an old tick. The project's row is not taken, so a tick does not
+wait for somebody logging time. Nothing is written to the activity log, where
+ticks would bury the rest: the item keeps who ticked it first and when.
+"[x]" in a pasted list is stripped, and the item starts open. The dashboard
+sends one statement more, for the counts on its tasks. Still open: turning an
+item into a subtask, and seeing what somebody else ticks without opening the
+task again.
+
+### 39. Import tasks from a CSV file
+
+"Import" on the List tab opens a dialog in three steps: a file or pasted rows,
+which column is which, and what every row becomes. The file is read in the
+browser (`csv-reader.ts`: quotes, line breaks in them, comma, semicolon or tab,
+a byte order mark, UTF-16, and Windows-1252 when it is not UTF-8), and
+`import-columns.ts`, `import-dates.ts` and `import-values.ts` guess the columns,
+the order of the dates and the words of Trello, Asana, Jira and Excel. The API
+gets typed rows: `POST /api/projects/{projectId}/tasks/import`, up to 1000, with
+`dryRun`. `ImportPlan` judges them for both, with the rules of a single new task
+(`TaskService.draft`, `setDates`, the limits of `CreateTaskRequest`), and
+`TaskImporter` writes in batches: one activity entry, one notification per
+person, one `PlanChanged`, and as many statements for a thousand rows as for ten.
+Different from the design: only owners and managers make phases by importing, as
+by hand; for a member an unknown phase is a mistake. A file with mistakes
+answers 200 with `imported: false`, since the mistakes are the answer.
+Decided: only top-level tasks count as parents, so a "Review" under every task
+is no ambiguity; the order of the dates is one question for both date columns; a
+number like `1,500` is refused rather than guessed; a project takes imports up to
+10,000 tasks. A notification about several tasks opens the list with "Only mine".
+New tasks now go behind the last card of their column also when the column has a
+gap, for single tasks too.
+Still open: a "waits for" column, and matching an unknown status to one of ours
+in the dialog.
+
+### 40. Change several tasks at once
+
+`POST /api/projects/{projectId}/tasks/bulk` takes up to 200 ids and exactly one
+of status, assignee or nobody, priority, phase or none, `shiftDays` or `delete`
+(`one_change` otherwise), in one transaction under the project's row lock. An
+id that is not in the project refuses all of it. `BulkTasks` does once what
+`TaskService` does per task: the columns of the board are renumbered, the plan
+is rescheduled, the person is notified and the log gets one line, so eighty
+tasks send as many statements as six (`QueryCountTest`). Deleting is one method
+for one task and for many, and works with a parent and its subtask both chosen.
+The List tab has a box per row, "Select all shown" and Shift for a range, and a
+bar (`bulk-bar.ts`, with the rules in `task-selection.ts`) where a change is
+picked and then applied. A filter that hides a task unticks it for good, and a
+parent that is only shown for its subtask has no box.
+Different from the design: a chosen task is never pushed on top of its move,
+for which `Rescheduler.propagate` now leaves the changed tasks where they were
+put. Otherwise a task between two chosen ones would have pushed the second one
+back again on a move to an earlier day; now that is a schedule issue, as when
+one task is moved alone. Tasks without dates are left out of a move and named.
+Decided: a chosen parent does not take its subtasks along, except when it is
+deleted, as with a single task; finished tasks move too, "Hide done" keeps them
+out; the line of a delete has the titles, since they are nowhere else
+afterwards; the notification about several tasks opens the list with "Only mine".
+Changes of priority and phase get a line in the log here, which a single one
+does not.
+Still open: the same on the board, as the item said, and an undo (item 49).
+
+### 41. Due dates and payments on invoices
+
+`V43`: `payment_terms_days` on `organisations` and `clients` (the client's
+win, 0 to 365, null is none), `due_on` and `overdue_announced` on `invoices`,
+and `invoice_payments`. The due date is fixed on issuing, from the day in the
+organisation's zone. The state is worked out by `PaymentRule`, a plain class,
+and never stored. A payment takes the organisation's row and then the
+invoice's, like issuing and crediting, so payments at the same moment never
+add up to more than the total. The list has the state, a filter in the address
+(`?state=overdue`) and the open total per currency, in five statements however
+many invoices there are. `OverdueInvoices` is a daily pass like the one of
+`ScheduleAlerts`, with `invoices_checked_on` for one instance a day, and tells
+owners and managers `INVOICE_OVERDUE` once per invoice; `invoice_id` on
+`notifications` opens it. Different from the design: a draft can have a due
+date typed on it, which wins over the terms, and the state of the list is
+filtered in the browser, which has the whole list anyway. Decided: overdue and
+partly paid is overdue, with what was paid next to it; a payment may be dated
+before the issue, for a deposit, by a year at most; a payment can be removed
+from a cancelled invoice, for one that never arrived; the credit note says what
+is to be paid back as well. No amount is in the activity, which members read,
+nor in the notification. Mail is off for the new type unless somebody chooses
+it. Still open: that the money was paid back is not recorded, and a client
+can't have "no due date" when the organisation has terms.
+
+### 42. Expenses
+
+An Expenses tab in every project: the day, a category from a short list, what it
+was for, the amount to the cent and whether it is billable. Everybody on the
+team has their own there, owners and managers everybody's, with what they come
+to and a CSV for a range. A billable expense counts as spent through
+`BudgetCalculator`, so the Overview, the project list, the dashboard and
+`BudgetAlerts` agree, from one grouped query for any number of projects. An
+invoice draft takes the billable expenses of its period, one line each with the
+day and without hours or a rate. A line taken off, a deleted draft and a credit
+note release them. While an expense is on a line it is locked (`409 invoiced`),
+and its project can't be deleted.
+
+Different from the design: the status of a project with a money budget and no
+hours budget goes by the money, so a member could have added an expense and
+watched at which amount it turned. For members and client viewers it is worked
+out from the time alone, and so are the schedule alerts, which a member who
+leads a project gets. Such a project can be off track for a manager and not for
+a member; the managers hear of the expenses from the budget alerts. And `V44`
+adds a kind and a day to `invoice_lines`, since a line was minutes at a rate.
+
+Decided: expenses of fixed price projects are invoiced, they are not hours, and
+one that is included in the price is marked as not billable. An expense is dated
+seven days ahead at most, as time is, and a finished project takes no new ones.
+Somebody else's expense is a 404 for a member. The activity says that an expense
+was added, never what or how much, and only in the organisation's feed, which
+client viewers do not have.
+
+Still open: receipts, and approval.
+
+### 43. All projects on one timeline
+
+`/timeline`, "Portfolio timeline" in the navigation for everybody, client
+viewers included. `GET /api/orgs/{orgId}/portfolio` answers with today and, per
+project, its first day, end date, last due date, the working days between those
+two, progress, health and dated milestones. It has the health from
+`ProjectHealthService`'s bulk path, which now also takes tasks that were already
+read, so they are read once: twelve statements with the session check, one more
+when a project has a lead, whatever the number of projects (`QueryCountTest`).
+The page is `portfolio-layout.ts` (a plain function over the scale, the month
+labels and the range of `gantt-layout.ts`, which did not change) and
+`portfolio-filter.ts` (the view in the address). A bar goes from the first start
+to the last due date, or to the end date while nothing is due. The table with
+the same facts is always on the page, below the chart.
+Different from the design: there is a quarter zoom as well, and no day zoom; the
+grouping and the zoom are in the address next to the filters; weekends are not
+shaded, since nothing is drawn per day. Decided: the filters work on the answer
+and not in the API, so that the page can say how many finished projects it hides;
+"Plan it" goes to the List tab, where tasks can be added and dated even when
+there are none; the chart ends ten years from today each way, because one
+mistyped year would make it endless for everybody; a client viewer gets no lead
+here, although the project list still tells them. Still open: people on the same
+page, and the finished projects are read with all their tasks on every visit, as
+the project list does.
