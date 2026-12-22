@@ -134,7 +134,7 @@ describe('TwoFactorCard', () => {
 
   it('makes new recovery codes and says when few are left', async () => {
     await render({ ...ON, recoveryCodesLeft: 1 });
-    expect(el.textContent).toContain('1 of your recovery codes is left. Make new ones before they run out.');
+    expect(el.textContent!.replace(/\s+/g, ' ')).toContain('1 of your recovery codes is left. Make new ones before they run out.');
     await click('New recovery codes');
     await type('#tf-password', 'correct-horse');
     await type('#tf-code', 'aaaa-bbbb-cccc-dddd');
