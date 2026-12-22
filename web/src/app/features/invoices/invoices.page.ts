@@ -21,7 +21,8 @@ import { formatCents, invoiceTitle } from './invoice-text';
     <div class="grid-2 wide-right">
       <section class="card">
         <h2>New draft</h2>
-        <p class="muted small">From the billable time of approved weeks that is on no other invoice, at today's rates.</p>
+        <p class="muted small">From the billable time of approved weeks at today's rates, and the
+          billable expenses, as far as they are on no other invoice.</p>
         <form class="form-grid" (ngSubmit)="draft()">
           <div class="field span-2"><label for="i-client">Client</label>
             <select id="i-client" name="client" [(ngModel)]="clientId" required>

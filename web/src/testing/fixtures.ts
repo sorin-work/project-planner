@@ -1,6 +1,6 @@
 import { HttpRequest } from '@angular/common/http';
 import {
-  ActivityEntry, Attachment, Baseline, BaselineComparison, Client, Comment, CriticalPath, Dashboard, Member, Notification, Phase,
+  ActivityEntry, Attachment, Baseline, BaselineComparison, Client, Comment, CriticalPath, Dashboard, Expense, Member, Notification, Phase,
   Project, ProjectHealth, ProjectListItem, ScheduleIssue, Task, TimeEntry, Week, Workload,
 } from '../app/core/models';
 import { addDays, today, weekStart } from '../app/shared/dates';
@@ -91,6 +91,13 @@ const COMPARISON: BaselineComparison = {
 
 const ACTIVITY: ActivityEntry[] = [
   { id: 1, projectId: 7, taskId: 1, actorId: 1, actorName: 'Ann Lee', action: 'task.created', summary: 'Created task Design', createdAt: now },
+];
+
+const EXPENSES: Expense[] = [
+  { id: 71, projectId: 7, userId: 2, userName: 'Bo Kim', date: day(1), category: 'LICENCES', description: 'Stock photos', amountCents: 12050,
+    billable: true, invoiced: false },
+  { id: 70, projectId: 7, userId: 1, userName: 'Ann Lee', date: day(0), category: 'TRAVEL', description: 'Train to the client', amountCents: 4900,
+    billable: true, invoiced: true },
 ];
 
 const COMMENTS: Comment[] = [
@@ -196,6 +203,7 @@ export const FIXTURES: FakeRoute[] = [
   { path: /^\/projects\/7\/baselines$/, body: [BASELINE] },
   { path: /^\/baselines\/31\/comparison$/, body: COMPARISON },
   { path: /^\/projects\/7\/health$/, body: HEALTH },
+  { path: /^\/projects\/7\/expenses$/, body: EXPENSES },
   { path: /^\/projects\/7\/activity$/, body: ACTIVITY },
   { path: /^\/projects\/7\/duplicate$/, body: { name: 'Website (copy)', code: 'WEB-2', startDate: day(7), phases: 1, tasks: 4,
     dependencies: 2, attachments: 1, attachmentBytes: 14336 } },
