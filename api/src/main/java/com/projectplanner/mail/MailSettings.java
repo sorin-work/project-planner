@@ -39,7 +39,8 @@ public class MailSettings {
         this.inviteLinkRequired = inviteLinkRequired;
     }
 
-    static String checkedAppUrl(String value) {
+    /** APP_URL without a slash at its end. Also used by the chat channels, which have links with mail off. */
+    public static String checkedAppUrl(String value) {
         String url = value.trim();
         while (url.endsWith("/")) {
             url = url.substring(0, url.length() - 1);

@@ -93,6 +93,30 @@ class QueryCountTest {
     }
 
     @Test
+    void theChatChannelsAreAskedForOnceWhateverTheirNumber() {
+        Account owner = Api.signup("Chat Owner");
+        long projectId = Api.createProject(owner, "CHATQ");
+        String path = "/api/orgs/" + owner.orgId() + "/chat-channels";
+        java.util.function.LongSupplier finishing = () -> {
+            long task = Api.createTask(owner, projectId, Map.of("title", "Step"));
+            Statistics statistics = sessionFactory.getStatistics();
+            statistics.clear();
+            owner.as().body(Map.of("status", "DONE")).patch("/api/tasks/" + task).then().statusCode(200);
+            return statistics.getPrepareStatementCount();
+        };
+        finishing.getAsLong();
+        long none = finishing.getAsLong();
+        for (int i = 0; i < 3; i++) {
+            owner.as().body(Map.of("kind", "SLACK", "name", "#chat-" + i, "projectId", projectId,
+                    "address", "https://hooks.slack.com/services/T0TEST/B0TEST/" + java.util.UUID.randomUUID().toString().replace("-", "")))
+                    .post(path).then().statusCode(201);
+        }
+        // Only the line for each of them more, and the list is the channels and their projects.
+        assertThat(finishing.getAsLong()).isEqualTo(none + 3);
+        assertThat(statements(owner, r -> r.get(path))).isLessThanOrEqualTo(4);
+    }
+
+    @Test
     void theTasksOfAPersonDoNotGrowWithTheOrganisation() {
         // The session check, the membership, the organisation for its date, two hundred of the
         // thousand tasks and their projects.

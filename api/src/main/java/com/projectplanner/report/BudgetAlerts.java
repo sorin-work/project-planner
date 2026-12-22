@@ -1,5 +1,7 @@
 package com.projectplanner.report;
 
+import com.projectplanner.chat.ChatEvent;
+import com.projectplanner.chat.ChatPoster;
 import com.projectplanner.common.Money;
 import com.projectplanner.notification.NotificationType;
 import com.projectplanner.notification.Notifier;
@@ -18,6 +20,7 @@ import jakarta.enterprise.event.Observes;
 import jakarta.persistence.LockModeType;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -25,7 +28,8 @@ import java.util.Map;
  * Tells the people who run a project when it reaches 80 percent of a budget, and
  * when it reaches all of it: the owners and managers, or the lead and the owners
  * when it has a lead. Hours and money are looked at separately and each
- * has its own message. See {@link BudgetThresholds} for when an alert goes out.
+ * has its own message. See {@link BudgetThresholds} for when an alert goes out. The chat
+ * channels of the organisation hear the same, once each.
  *
  * <p>The look happens in the transaction that changed the time, the budget or a
  * rate, after the change, with the project's row locked by whoever made it. So
@@ -37,10 +41,12 @@ public class BudgetAlerts {
 
     private final ProjectHealthService health;
     private final Notifier notifier;
+    private final ChatPoster chat;
 
-    public BudgetAlerts(ProjectHealthService health, Notifier notifier) {
+    public BudgetAlerts(ProjectHealthService health, Notifier notifier, ChatPoster chat) {
         this.health = health;
         this.notifier = notifier;
+        this.chat = chat;
     }
 
     void timeChanged(@Observes TimeChanged event) {
@@ -114,6 +120,14 @@ public class BudgetAlerts {
             notifier.notifyAll(hearAboutMoney(project, members), project.organisationId, null, NotificationType.BUDGET_ALERT,
                     aboutMoney, project.id, null);
         }
+        List<ChatPoster.Line> lines = new ArrayList<>();
+        if (aboutHours != null) {
+            lines.add(ChatPoster.aboutProject(project, ChatEvent.HOURS_BUDGET, aboutHours));
+        }
+        if (aboutMoney != null) {
+            lines.add(ChatPoster.aboutProject(project, ChatEvent.MONEY_BUDGET, aboutMoney));
+        }
+        chat.post(project.organisationId, project.id, lines);
     }
 
     /**

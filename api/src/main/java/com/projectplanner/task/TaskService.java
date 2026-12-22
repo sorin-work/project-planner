@@ -5,6 +5,7 @@ import com.projectplanner.activity.ActivityLog;
 import com.projectplanner.attachment.Attachment;
 import com.projectplanner.attachment.AttachmentFiles;
 import com.projectplanner.auth.User;
+import com.projectplanner.chat.ChatPoster;
 import com.projectplanner.common.ApiException;
 import com.projectplanner.notification.NotificationType;
 import com.projectplanner.notification.Notifier;
@@ -44,10 +45,12 @@ public class TaskService {
 
     private final AttachmentFiles attachmentFiles;
     private final Event<PlanChanged> planChanged;
+    private final ChatPoster chat;
 
     public TaskService(ActivityLog activity, Notifier notifier, TaskMapper mapper, Clock clock, OrgCalendars calendars,
-                       AttachmentFiles attachmentFiles, Event<PlanChanged> planChanged) {
+                       AttachmentFiles attachmentFiles, Event<PlanChanged> planChanged, ChatPoster chat) {
         this.planChanged = planChanged;
+        this.chat = chat;
         this.activity = activity;
         this.notifier = notifier;
         this.mapper = mapper;
@@ -162,6 +165,9 @@ public class TaskService {
         if (oldStatus != task.status) {
             activity.record(project.organisationId, project.id, task.id, me.userId, "task.status",
                     "Moved " + task.title + " to " + label(task.status));
+            if (task.status == TaskStatus.DONE) {
+                chat.taskDone(project, task, me.userId);
+            }
         }
         if (!Objects.equals(oldAssignee, task.assigneeId) && task.assigneeId != null) {
             notifyAssigned(me, project, task);
