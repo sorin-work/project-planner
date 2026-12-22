@@ -2,6 +2,7 @@ package com.projectplanner.task;
 
 import com.projectplanner.activity.ActivityEntry;
 import com.projectplanner.notification.Notification;
+import com.projectplanner.notification.NotificationType;
 import com.projectplanner.project.PlanChanged;
 import com.projectplanner.project.Phase;
 import com.projectplanner.support.Api;
@@ -17,6 +18,8 @@ import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -75,6 +78,12 @@ class TaskImportResourceTest {
         return QuarkusTransaction.requiringNew().call(() -> Notification.count("projectId", projectId));
     }
 
+    /** Only the ones an import sends. A plan with dates that are long past also sets off a schedule alert. */
+    private long assignments(long projectId) {
+        return QuarkusTransaction.requiringNew().call(() ->
+                Notification.count("projectId = ?1 and type = ?2", projectId, NotificationType.ASSIGNED));
+    }
+
     @Test
     void importsAPlanWithPhasesSubtasksPeopleAndMilestones() {
         Account owner = Api.signup("Ida Import");
@@ -118,7 +127,7 @@ class TaskImportResourceTest {
         member.as().get("/api/notifications").then().statusCode(200)
                 .body("findAll { it.projectId == " + projectId + " }.message", contains("Ida Import assigned you 2 tasks in Project IMP-1"))
                 .body("find { it.projectId == " + projectId + " }.taskId", nullValue());
-        assertThat(notifications(projectId)).isEqualTo(1);
+        assertThat(assignments(projectId)).isEqualTo(1);
         assertThat(changes.of(projectId)).isEqualTo(1);
     }
 
@@ -274,10 +283,12 @@ class TaskImportResourceTest {
 
     /** A plan of {@code groups} times ten rows: a phase, a parent and eight subtasks each, and one more task for the second person. */
     private static Object[] plan(int groups, Account first, Account second) {
+        // Not overdue whenever this runs: a project that goes off track sends a few statements more.
+        LocalDate due = LocalDate.now(ZoneOffset.UTC).plusDays(30);
         List<Object> rows = new ArrayList<>();
         for (int g = 0; g < groups; g++) {
             for (int i = 0; i < 8; i++) {
-                rows.add(Map.of("title", "Step " + i, "parent", "Group " + g, "assignee", first.email(), "dueDate", "2026-03-0" + (i + 1)));
+                rows.add(Map.of("title", "Step " + i, "parent", "Group " + g, "assignee", first.email(), "dueDate", due.plusDays(i).toString()));
             }
             rows.add(Map.of("title", "Group " + g, "phase", "Phase " + g, "estimateHours", 4));
             rows.add(Map.of("title", "Extra " + g, "assignee", second.email(), "status", "IN_PROGRESS"));
@@ -303,14 +314,14 @@ class TaskImportResourceTest {
         long dry = statements(() -> send(owner, large, true, plan(1, first, second)).statusCode(200));
 
         assertThat(thousand).isEqualTo(ten);
-        // The session check, the project, the membership, the lock, what the project has (three), the places
+        // The session check, the project, the membership (read twice), the lock, what the project has (three), the places
         // (three), the entry, the person who imports, the choices of the others and two notifications. The other
-        // ten are the schedule alerts, which look at the project after every change of its plan.
-        assertThat(thousand).isLessThanOrEqualTo(25);
-        // The session check, the project, the membership and what the project has.
-        assertThat(dry).isLessThanOrEqualTo(6);
+        // five are the schedule alerts, which look at the project after every change of its plan.
+        assertThat(thousand).isLessThanOrEqualTo(21);
+        // The session check, the project, the membership (twice) and what the project has.
+        assertThat(dry).isLessThanOrEqualTo(7);
 
-        assertThat(notifications(large)).isEqualTo(2);
+        assertThat(assignments(large)).isEqualTo(2);
         List<Map<String, Object>> made = tasks(owner, large);
         assertThat(made).hasSize(1000);
         Object lastGroup = named(made, "Group 99").get("id");
