@@ -173,6 +173,11 @@ export const FIXTURES: FakeRoute[] = [
   { path: /^\/orgs\/3\/invitations$/, body: [{ id: 1, email: 'new@example.com', role: 'MEMBER', createdAt: now }] },
   { path: /^\/orgs\/3\/role-rates$/, body: [{ role: 'MEMBER', hourlyRate: 80 }] },
   { path: /^\/orgs\/3\/holidays$/, body: [{ id: 1, date: day(2), name: 'Founders day' }] },
+  { path: /^\/orgs\/3\/chat-channels$/, body: { kinds: ['SLACK', 'DISCORD'], channels: [
+    { id: 1, kind: 'SLACK', name: '#website', addressEnd: 'x7Qa', projectId: 7, projectName: 'Website', events: ['TASK_DONE', 'SCHEDULE'],
+      active: true, lastSuccessAt: now },
+    { id: 2, kind: 'DISCORD', name: 'studio', addressEnd: 'k2Pd', events: ['MONEY_BUDGET'], active: false, lastFailureAt: now, lastFailure: 'REMOVED' },
+  ] } },
   { path: /^\/orgs\/3\/time-off$/, body: [{ id: 1, userId: 2, firstDay: day(7), lastDay: day(8), note: 'Away' }] },
   { path: /^\/orgs\/3\/projects$/, body: [LIST_ITEM] },
   { path: /^\/orgs\/3\/projects\/options$/, body: [{ id: 7, code: 'WEB', name: 'Website', status: 'ACTIVE', clientId: 5, clientName: 'Acme' }] },

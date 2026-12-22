@@ -8,6 +8,7 @@ import { InboxApi } from '../../core/inbox.api';
 import { Delivery, NotificationPreferences, NotificationType, Organisation } from '../../core/models';
 import { OrgApi } from '../../core/org.api';
 import { OrgContext } from '../../core/org-context.service';
+import { ChatChannelsCard } from './chat-channels.card';
 import { HolidaysCard } from './holidays.card';
 import { BackupLine, backupLine } from './backup-line';
 import { NOTIFICATION_LABELS, deliveriesFor, deliveryLabel } from './notification-labels';
@@ -17,7 +18,7 @@ const CURRENCIES = ['EUR', 'GBP', 'USD', 'RON', 'CHF', 'SEK'];
 
 @Component({
   selector: 'app-settings-page',
-  imports: [FormsModule, HolidaysCard, Announce],
+  imports: [FormsModule, ChatChannelsCard, HolidaysCard, Announce],
   template: `
     <h1>Settings</h1>
     @if (message()) {
@@ -76,6 +77,7 @@ const CURRENCIES = ['EUR', 'GBP', 'USD', 'RON', 'CHF', 'SEK'];
       }
       @if (org.canManage()) {
         <app-holidays-card />
+        <app-chat-channels-card />
       }
       @if (backup(); as line) {
         <section class="card">
