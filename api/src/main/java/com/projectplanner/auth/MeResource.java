@@ -69,9 +69,10 @@ public class MeResource {
 
     @POST
     @Path("/password")
+    @SignInOnly
     @Transactional
     @Operation(summary = "Change your password",
-            description = "Every session that was started before ends, this one too, and reset links that still work stop working. The answer holds a new token to carry on with.")
+            description = "Every session that was started before ends, this one too, and reset links that still work and your API tokens stop working. The answer holds a new token to carry on with.")
     @Fails(status = 400, code = "wrong_password", when = "currentPassword is not your password")
     public AuthResponse changePassword(@Valid @NotNull PasswordRequest request) {
         User user = currentUser.get();

@@ -1,6 +1,7 @@
 package com.projectplanner.seed;
 
 import com.projectplanner.activity.ActivityLog;
+import com.projectplanner.auth.ApiToken;
 import com.projectplanner.auth.PasswordHasher;
 import com.projectplanner.auth.User;
 import com.projectplanner.baseline.Baseline;
@@ -9,6 +10,7 @@ import com.projectplanner.baseline.BaselineTask;
 import com.projectplanner.calendar.TimeOff;
 import com.projectplanner.client.Client;
 import com.projectplanner.comment.Comment;
+import com.projectplanner.mail.LinkToken;
 import com.projectplanner.notification.Notification;
 import com.projectplanner.notification.NotificationType;
 import com.projectplanner.notification.Notifier;
@@ -105,6 +107,7 @@ public class DemoSeeder {
 
         createOrganisation();
         createClients();
+        createApiTokens();
         createProjects();
         logTime();
         calibrateBudgets();
@@ -193,6 +196,26 @@ public class DemoSeeder {
         client.persist();
         clients.put(key, client);
         return client;
+    }
+
+    /** For the list on Maya's settings page. Nobody has these tokens: only the hash of a random one is kept, as for any other. */
+    private void createApiTokens() {
+        apiToken("Calendar to timesheet", false, 60, 90, now.minusSeconds(3 * 3600));
+        apiToken("Weekly report", true, 20, 365, now.minusSeconds(4L * 86400));
+    }
+
+    private void apiToken(String name, boolean readOnly, int madeDaysAgo, int days, Instant lastUsed) {
+        String value = LinkToken.create().value();
+        ApiToken token = new ApiToken();
+        token.userId = users.get("maya").id;
+        token.name = name;
+        token.tokenHash = LinkToken.hash(value);
+        token.lastFour = value.substring(value.length() - 4);
+        token.readOnly = readOnly;
+        token.createdAt = now.minusSeconds(madeDaysAgo * 86400L);
+        token.lastUsedAt = lastUsed;
+        token.expiresAt = token.createdAt.plusSeconds(days * 86400L);
+        token.persist();
     }
 
     // --- projects ---------------------------------------------------------------------------

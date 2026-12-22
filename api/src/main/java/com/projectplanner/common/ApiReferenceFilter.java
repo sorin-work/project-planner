@@ -41,7 +41,7 @@ import java.util.stream.Collectors;
  * <li>the status of a successful call. The scanner does not read {@code @ResponseStatus},
  * so by itself it documents a created resource as 200 and a POST without an answer as 201;</li>
  * <li>the errors: the ones a method names with {@link Fails}, 401 wherever a token is
- * needed, and for everything else the one shared response from
+ * needed, 403 where an API token is refused, and for everything else the one shared response from
  * {@code META-INF/openapi.yaml}. The body is an {@link ApiError} every time;</li>
  * <li>the names of the schemas, see {@link ApiSchemaNames}. That is also where the records
  * of the rule classes get a name that says something outside their class, without the rule
@@ -58,6 +58,8 @@ public class ApiReferenceFilter implements OASFilter {
     private static final DotName RESPONSE_STATUS = DotName.createSimple("org.jboss.resteasy.reactive.ResponseStatus");
     private static final DotName RESPONSE = DotName.createSimple(Response.class.getName());
     private static final DotName FAILS = DotName.createSimple(Fails.class.getName());
+
+    private static final DotName SIGN_IN_ONLY = DotName.createSimple("com.projectplanner.auth.SignInOnly");
 
     private static final String SCHEMAS = "#/components/schemas/";
     private static final String APPLICATION = "com.projectplanner.";
@@ -221,6 +223,9 @@ public class ApiReferenceFilter implements OASFilter {
         for (AnnotationInstance fails : method.annotationsWithRepeatable(FAILS, index)) {
             byStatus.computeIfAbsent(fails.value("status").asInt(), status -> new ArrayList<>())
                     .add("`" + fails.value("code").asString() + "`: " + fails.value("when").asString() + ".");
+        }
+        if (method.hasDeclaredAnnotation(SIGN_IN_ONLY) || method.declaringClass().hasDeclaredAnnotation(SIGN_IN_ONLY)) {
+            byStatus.computeIfAbsent(403, status -> new ArrayList<>()).add("`token_not_allowed`: the request was sent with a personal API token.");
         }
         byStatus.forEach((status, lines) -> operation.getResponses().addAPIResponse(String.valueOf(status),
                 OASFactory.createAPIResponse()

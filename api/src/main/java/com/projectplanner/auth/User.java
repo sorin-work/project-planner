@@ -53,7 +53,7 @@ public class User extends PanacheEntityBase {
 
     /**
      * Sets a new password and ends every session that was started before, along with
-     * every reset link that still works. The wrong passwords counted against the account
+     * every reset link that still works and every personal API token. The wrong passwords counted against the account
      * are forgotten, so that a reset lets the owner straight in when somebody else kept it
      * waiting.
      * <p>
@@ -71,6 +71,7 @@ public class User extends PanacheEntityBase {
         lastFailedLoginAt = null;
         LoginFailure.delete("userId", id);
         PasswordReset.revokeAll(id, now);
+        ApiToken.revokeAll(id);
     }
 
     /** The name used for @mentions: the part of the email before the @. */

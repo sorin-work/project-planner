@@ -49,6 +49,16 @@ public class ApiException extends RuntimeException {
         return new ApiException(403, "forbidden", message);
     }
 
+    /** A read only API token sent something other than a read. */
+    public static ApiException readOnlyToken() {
+        return new ApiException(403, "read_only_token", "This API token can only read");
+    }
+
+    /** An API token at an endpoint that is about the account itself. */
+    public static ApiException tokenNotAllowed() {
+        return new ApiException(403, "token_not_allowed", "An API token can't do this. Sign in with your password.");
+    }
+
     public static ApiException notFound(String what) {
         return new ApiException(404, "not_found", what + " not found");
     }

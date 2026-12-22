@@ -18,6 +18,14 @@ info:
     other `/api/auth` operations, for a forgotten password and for reading an
     invitation link, need no token either.
 
+    **A token for a script.** `POST /api/me/tokens`, or the Settings page,
+    makes a personal API token. It starts with `pp_`, is sent in the same
+    header and acts as you, for up to a year. One that is read only may send
+    `GET` and `HEAD` and nothing else, so it is also refused by the few
+    operations that are a `POST` and change nothing. No API token reaches the
+    operations on the account itself, such as changing the password or making
+    another token. They say so under 403.
+
     **Who may do what.** Roles are per organisation: owner, manager, member
     and client viewer. An organisation you are not in answers 404, not 403. A
     client viewer reaches only the projects of their own client (any other
@@ -34,6 +42,8 @@ info:
     | 400    | `malformed_json`         | the body is not JSON                                        |
     | 401    | `unauthorized`           | no token, or one that expired, is not valid or was revoked  |
     | 403    | `forbidden`              | your role does not allow it                                 |
+    | 403    | `read_only_token`        | a read only API token sent anything but `GET` or `HEAD`     |
+    | 403    | `token_not_allowed`      | an API token was sent where only a sign-in will do          |
     | 404    | `not_found`              | there is no such thing, or none that you can see            |
     | 405    | `method_not_allowed`     | the path exists, but not with this method                   |
     | 415    | `unsupported_media_type` | the body was not sent as `application/json`                 |
