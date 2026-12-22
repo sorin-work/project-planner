@@ -223,6 +223,9 @@ the point is knowing whether a project will land on time and on budget.
   report by a cent or so per line. The invoice page prints on paper (the browser makes
   the PDF), and its lines download
   as CSV.
+- **API tokens**: on the Settings page a person makes tokens for their own scripts, read
+  only or read and write, for 30 days, 90 days or a year. A token acts as the person who
+  made it, is shown once and can be revoked. See [Tokens for scripts](#tokens-for-scripts).
 - **Backups**: with Docker, an optional service dumps the whole database once a day
   and keeps the last seven dumps, and the same script puts one back. See
   [Backup and restore](#backup-and-restore).
@@ -299,7 +302,10 @@ budget and schedule alerts look at the project in that same transaction.
 Authentication is stateless: `POST /api/auth/login` returns an HS256 JWT signed with
 `JWT_SECRET`, which the web app keeps in `localStorage` and sends as
 `Authorization: Bearer …`. Roles are per organisation, so they are looked up on each
-request rather than stored in the token.
+request rather than stored in the token. A personal API token (`pp_…`) comes in the same
+header and is looked up in the database instead (`ApiTokenMechanism`, in front of the one
+for JWTs). `CurrentUser` says who is asking in both cases, so the permission checks do not
+know the difference, and `ApiTokenFilter` is the one place with what a token may not do.
 
 On the web side, `core/` holds the API clients, auth and the current-organisation
 context; `features/` has one folder per page; the timeline lives in
@@ -340,6 +346,8 @@ which it waits for, and the last tasks of the Globex patient portal are due afte
 the client's deadline. The Acme booking app also has a baseline, "Signed off at
 kick-off", from which its build and release phases have slipped a week, so its timeline
 has grey bars to compare with and its Overview a launch that is late.
+
+Maya's settings list two API tokens. Nobody knows their values, so they open nothing.
 
 Priya leads the Acme booking app and Lena, a member, the studio design system, so the
 Lead column and "Led by me" have something to show when signing in as either of them.
@@ -1055,8 +1063,9 @@ that the source does not, and it only describes `/api`.
 The rules that hold for every endpoint:
 
 - Apart from sign-up, login and the forgotten password and invitation link endpoints
-  under `/api/auth`, a request needs a token: `Authorization: Bearer <token>`. A token
-  stops working when the password is changed or reset after it was issued.
+  under `/api/auth`, a request needs a token: `Authorization: Bearer <token>`, from a login
+  or [made for a script](#tokens-for-scripts). A token stops working when the password is
+  changed or reset after it was issued.
 - Login answers `429 too_many_attempts` after too many wrong passwords, with the
   seconds to wait in `Retry-After`, see
   [Sign-in limits](#sign-in-limits-and-security-headers).
@@ -1304,6 +1313,38 @@ while they are approved, and so are a single approval, a send back and a withdra
 so that a withdrawal at the same moment waits and then sees the approval. Each person
 gets the same notification a single approval sends, one per week, and the activity log
 has a line per week.
+
+### Tokens for scripts
+
+A script does not need a password. Make a token under Settings, API tokens (or with
+`POST /api/me/tokens`), copy it while it is shown, and send it where a login token would go:
+
+```bash
+export PLANNER_TOKEN=pp_...    # from the Settings page
+curl http://localhost:5191/api/me -H "Authorization: Bearer $PLANNER_TOKEN"
+
+# Log an hour and a half. This one needs a token that may write.
+curl -X POST http://localhost:5191/api/orgs/1/time-entries \
+  -H "Authorization: Bearer $PLANNER_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"projectId": 1, "date": "2026-03-02", "minutes": 90, "description": "Workshop"}'
+```
+
+- It acts as the person who made it, in every organisation they are in, with the role they
+  have at that moment. Somebody who is removed from an organisation has no way in with a
+  token either.
+- A read only token may send `GET` and `HEAD`. Anything else is `403 read_only_token`, and
+  the method alone decides. So the two operations that are a `POST` and change nothing are
+  refused as well: `/orgs/{org}/search/recent`, and `/attachments/{id}/link`, without which
+  a read only token lists attachments but does not download them.
+- No token reaches the account itself: changing the password and listing, making or revoking
+  tokens answer `403 token_not_allowed`. In the code such an endpoint is marked
+  `@SignInOnly`, and a test asks for that mark, or a decision against it, on everything
+  under `/api/me`.
+- A token that expired, was revoked or never existed is a `401 unauthorized`, always with
+  the same words. Changing or resetting the password deletes all of the person's tokens.
+- The table `api_tokens` has a SHA-256 of the token and its last four characters, not the
+  token. "Last used" is written at most once an hour, so that a script that only reads does
+  not write a row with every request.
 
 ### Invoices
 
