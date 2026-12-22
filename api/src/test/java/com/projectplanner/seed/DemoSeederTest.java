@@ -106,6 +106,11 @@ class DemoSeederTest {
                 .body("tasks.find { it.title == 'Agree beta test group with Ruth' }.change", equalTo("ADDED"))
                 .body("planEnd.slipDays", equalTo(5));
 
+        // Labels that mean the same in several projects.
+        given().auth().oauth2(token).get("/api/orgs/" + orgId + "/labels").then().statusCode(200)
+                .body("name", equalTo(List.of("Copy", "Mobile", "Security", "Waiting for the client")))
+                .body("taskCount", equalTo(List.of(3, 3, 3, 4)));
+
         // The patient portal is over its hours budget and has told the two people who run projects. The other
         // projects start at the level their burn is at, so logging more time on them announces nothing old.
         var inbox = given().auth().oauth2(token).get("/api/notifications?limit=200").then().statusCode(200).extract().jsonPath();

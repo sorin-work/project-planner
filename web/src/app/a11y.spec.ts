@@ -96,6 +96,27 @@ describe('accessibility of the states that open, fail and change', () => {
     await expectNoAxeViolations(el);
   }, 20_000);
 
+  it('finds nothing wrong with the lists of labels open and a label being edited', async () => {
+    const { harness, missed } = await render('/projects/7/list?task=1');
+    let el = harness.fixture.nativeElement as HTMLElement;
+    for (const details of el.querySelectorAll<HTMLDetailsElement>('.label-picker')) {
+      details.open = true;
+    }
+    await later();
+    await harness.fixture.whenStable();
+    expect(el.querySelectorAll('.label-picker[open] input')).toHaveLength(8);
+    await expectNoAxeViolations(el);
+
+    await harness.navigateByUrl('/settings');
+    await harness.fixture.whenStable();
+    el = harness.fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('button[aria-label="Edit Bug"]')!.click();
+    await harness.fixture.whenStable();
+    expect(el.querySelector('.label-edit')).not.toBeNull();
+    expect(missed).toEqual([]);
+    await expectNoAxeViolations(el);
+  }, 20_000);
+
   it('finds nothing wrong with several tasks ticked in the list', async () => {
     const { harness } = await render('/projects/7/list');
     const el = harness.fixture.nativeElement as HTMLElement;

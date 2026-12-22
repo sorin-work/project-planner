@@ -8,17 +8,19 @@ import { TaskStatus } from '../../core/models';
 import { OrgContext } from '../../core/org-context.service';
 import { formatRange, today } from '../../shared/dates';
 import { PRIORITIES, PRIORITY_LABELS, TASK_STATUSES, TASK_STATUS_LABELS, formatHours } from '../../shared/format';
+import { LabelChips } from '../../shared/label-chips';
+import { LabelPicker } from '../../shared/label-picker';
 import { BulkBar } from './bulk-bar';
 import { ChecklistCount } from './checklist-count';
 import { injectOpenTask } from './open-task';
 import { ProjectStore } from './project.store';
-import { TaskFilter, assigneesOf, filterFromParams, filterRows, filterToParams, isFiltering } from './task-filter';
+import { NO_FILTER, TaskFilter, assigneesOf, filterFromParams, filterRows, filterToParams, isFiltering, labelsOf } from './task-filter';
 import { groupTasks } from './task-groups';
 import { keepShown, pick, selectableIds } from './task-selection';
 
 @Component({
   selector: 'app-list-tab',
-  imports: [FormsModule, BulkBar, ChecklistCount],
+  imports: [FormsModule, BulkBar, ChecklistCount, LabelChips, LabelPicker],
   template: `
     <div class="toolbar task-filters">
       <input type="search" class="compact" placeholder="Filter tasks…" aria-label="Filter tasks by text" [value]="filter().text"
@@ -45,6 +47,10 @@ import { keepShown, pick, selectableIds } from './task-selection';
           <option [value]="p">{{ priorityLabels[p] }}</option>
         }
       </select>
+      @if (labels().length) {
+        <app-label-picker [options]="labels()" [selected]="filter().labels" [text]="labelsText()" [description]="'Filter by label. ' + labelsText()"
+          legend="Show tasks with any of these labels" (changed)="setFilter({ labels: $event })" />
+      }
       <label><input type="checkbox" [ngModel]="filter().hideDone" (ngModelChange)="setFilter({ hideDone: $event })" /> Hide done</label>
       <label><input type="checkbox" [ngModel]="filter().mineOnly" (ngModelChange)="setFilter({ mineOnly: $event })" /> Only mine</label>
       @if (filtering()) {
@@ -91,6 +97,7 @@ import { keepShown, pick, selectableIds } from './task-selection';
                     <span class="muted small" title="Waits for other tasks">⛓ {{ row.task.predecessors.length }}</span>
                   }
                   <app-checklist-count [task]="row.task" />
+                  <app-label-chips [labels]="row.task.labels ?? []" />
                 </td>
                 <td>
                   @if (org.isTeam()) {
@@ -147,6 +154,8 @@ export class ListTab {
   protected readonly filter = computed(() => filterFromParams(this.params()));
   protected readonly filtering = computed(() => isFiltering(this.filter()));
   protected readonly assignees = computed(() => assigneesOf(this.store.tasks()));
+  protected readonly labelsText = computed(() => (this.filter().labels.length ? `Labels: ${this.filter().labels.length}` : 'Any label'));
+  protected readonly labels = computed(() => labelsOf(this.store.tasks(), this.filter().labels));
 
   protected readonly groups = computed(() => {
     const filter = this.filter();
@@ -187,7 +196,7 @@ export class ListTab {
   }
 
   clearFilter(): void {
-    this.setFilter({ text: '', assignee: null, status: null, priority: null, hideDone: false, mineOnly: false });
+    this.setFilter(NO_FILTER);
   }
 
   /** A click on a box, or Space on it. With Shift everything from the last box to this one takes its state. */

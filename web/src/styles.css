@@ -12,6 +12,15 @@
   --warning: #7e5315;
   --good: #246645;
   --critical: #a1350b;
+  /* The fixed colours of labels: the text of a chip, on a tint of itself. */
+  --label-grey: #475069;
+  --label-red: #a53125;
+  --label-orange: #854400;
+  --label-green: #246645;
+  --label-teal: #0b5f6b;
+  --label-blue: #3d52b6;
+  --label-purple: #6a35b8;
+  --label-pink: #a3195b;
   /* Text on a primary or a danger background. */
   --on-primary: #ffffff;
   --on-danger: #ffffff;
@@ -39,6 +48,14 @@
     --warning: #e0a43a;
     --good: #4fbf85;
     --critical: #ff8a4c;
+    --label-grey: #b4bccd;
+    --label-red: #f49086;
+    --label-orange: #f0a35e;
+    --label-green: #5fca91;
+    --label-teal: #58c7d6;
+    --label-blue: #93a5ff;
+    --label-purple: #c0a0ff;
+    --label-pink: #f58fbd;
     --on-primary: #12151d;
     --on-danger: #12151d;
     color-scheme: dark;
@@ -2013,6 +2030,137 @@ kbd {
 
 tr.context-row > td {
   color: var(--muted);
+}
+
+/* Labels. A chip is never wider than what it is in: a long name ends in dots and is in the title. */
+.label-chips {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0.25rem 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.label-chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.label-grey {
+  color: var(--label-grey);
+  background: color-mix(in srgb, var(--label-grey) 12%, var(--surface));
+  border-color: color-mix(in srgb, var(--label-grey) 40%, var(--surface));
+}
+
+.label-red {
+  color: var(--label-red);
+  background: color-mix(in srgb, var(--label-red) 12%, var(--surface));
+  border-color: color-mix(in srgb, var(--label-red) 40%, var(--surface));
+}
+
+.label-orange {
+  color: var(--label-orange);
+  background: color-mix(in srgb, var(--label-orange) 12%, var(--surface));
+  border-color: color-mix(in srgb, var(--label-orange) 40%, var(--surface));
+}
+
+.label-green {
+  color: var(--label-green);
+  background: color-mix(in srgb, var(--label-green) 12%, var(--surface));
+  border-color: color-mix(in srgb, var(--label-green) 40%, var(--surface));
+}
+
+.label-teal {
+  color: var(--label-teal);
+  background: color-mix(in srgb, var(--label-teal) 12%, var(--surface));
+  border-color: color-mix(in srgb, var(--label-teal) 40%, var(--surface));
+}
+
+.label-blue {
+  color: var(--label-blue);
+  background: color-mix(in srgb, var(--label-blue) 12%, var(--surface));
+  border-color: color-mix(in srgb, var(--label-blue) 40%, var(--surface));
+}
+
+.label-purple {
+  color: var(--label-purple);
+  background: color-mix(in srgb, var(--label-purple) 12%, var(--surface));
+  border-color: color-mix(in srgb, var(--label-purple) 40%, var(--surface));
+}
+
+.label-pink {
+  color: var(--label-pink);
+  background: color-mix(in srgb, var(--label-pink) 12%, var(--surface));
+  border-color: color-mix(in srgb, var(--label-pink) 40%, var(--surface));
+}
+
+.label-more {
+  position: relative;
+  color: var(--muted);
+}
+
+.label-picker {
+  position: relative;
+}
+
+.label-picker summary {
+  width: fit-content;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.label-options {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  left: 0;
+  width: 16rem;
+  max-width: 80vw;
+  max-height: 16rem;
+  overflow-y: auto;
+  min-width: 0;
+  margin: 0.25rem 0 0;
+  padding: 0.5rem;
+}
+
+.label-options label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.2rem 0;
+}
+
+.label-line {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.label-actions {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.label-edit {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 /* Files on a task. */

@@ -306,6 +306,21 @@ export interface Dependency {
   type: DependencyType;
 }
 
+export type LabelColor = 'GREY' | 'RED' | 'ORANGE' | 'GREEN' | 'TEAL' | 'BLUE' | 'PURPLE' | 'PINK';
+
+/** A label as a task carries it. */
+export interface TaskLabel {
+  id: number;
+  name: string;
+  color: LabelColor;
+}
+
+/** A label in the organisation's list. */
+export interface Label extends TaskLabel {
+  /** On how many tasks it is, in all projects. */
+  taskCount: number;
+}
+
 export interface Task {
   id: number;
   projectId: number;
@@ -331,6 +346,8 @@ export interface Task {
   checklistDone?: number;
   checklistTotal?: number;
   loggedHours: number;
+  /** By name. Missing when the task has none. */
+  labels?: TaskLabel[];
 }
 
 /** One line of a task's checklist. Who ticked it and when are only there while it is done. */

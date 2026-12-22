@@ -1,7 +1,7 @@
 import { HttpRequest } from '@angular/common/http';
 import {
   ActivityEntry, Attachment, Baseline, BaselineComparison, ChecklistItem, Client, Comment, CriticalPath, Dashboard, Expense, Invoice, InvoiceSummary, Member,
-  Notification, Phase, Project, ProjectHealth, ProjectListItem, ScheduleIssue, Task, TimeEntry, Week, Workload,
+  Notification, Phase, Project, ProjectHealth, ProjectListItem, ScheduleIssue, Task, TaskLabel, TimeEntry, Week, Workload,
 } from '../app/core/models';
 import { addDays, today, weekStart } from '../app/shared/dates';
 import { FakeRoute } from './fake-api';
@@ -28,8 +28,14 @@ function task(id: number, title: string, start: number, due: number, extra: Part
   };
 }
 
+/** One more than a card on the board has room for. */
+const LABELS: TaskLabel[] = [
+  { id: 81, name: 'Bug', color: 'RED' }, { id: 82, name: 'Copy', color: 'BLUE' }, { id: 83, name: 'Mobile', color: 'TEAL' },
+  { id: 84, name: 'Waiting for the client', color: 'ORANGE' },
+];
+
 export const TASKS: Task[] = [
-  task(1, 'Design', 0, 4, { phaseId: 11, status: 'IN_PROGRESS', assigneeId: 1, assigneeName: 'Ann Lee' }),
+  task(1, 'Design', 0, 4, { phaseId: 11, status: 'IN_PROGRESS', assigneeId: 1, assigneeName: 'Ann Lee', labels: LABELS }),
   task(2, 'Build', 3, 9, {
     phaseId: 11, assigneeId: 2, assigneeName: 'Bo Kim', subtaskCount: 1, checklistDone: 1, checklistTotal: 2,
     predecessors: [{ id: 50, predecessorId: 1, successorId: 2, lagDays: 0, type: 'FS' }],
@@ -202,6 +208,7 @@ export const FIXTURES: FakeRoute[] = [
   { path: /^\/orgs\/3\/search$/, body: MY_TASKS },
   { path: /^\/orgs\/3\/invitations$/, body: [{ id: 1, email: 'new@example.com', role: 'MEMBER', createdAt: now }] },
   { path: /^\/orgs\/3\/role-rates$/, body: [{ role: 'MEMBER', hourlyRate: 80 }] },
+  { path: /^\/orgs\/3\/labels$/, body: LABELS.map((l) => ({ ...l, taskCount: 1 })) },
   { path: /^\/orgs\/3\/holidays$/, body: [{ id: 1, date: day(2), name: 'Founders day' }] },
   { path: /^\/orgs\/3\/time-off$/, body: [{ id: 1, userId: 2, firstDay: day(7), lastDay: day(8), note: 'Away' }] },
   { path: /^\/orgs\/3\/projects$/, body: [LIST_ITEM] },

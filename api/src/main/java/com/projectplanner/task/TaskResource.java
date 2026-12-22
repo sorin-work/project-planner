@@ -71,6 +71,7 @@ public class TaskResource {
     @Fails(status = 400, code = "nested_subtask", when = "the parent is a subtask itself")
     @Fails(status = 400, code = "invalid_dates", when = "dueDate is before startDate")
     @Fails(status = 400, code = "unknown_assignee", when = "assigneeId is not on the team")
+    @Fails(status = 400, code = "unknown_label", when = "one of labelIds is not a label of the organisation")
     public TaskResponse create(@PathParam("projectId") long projectId, @Valid @NotNull CreateTaskRequest request) {
         Project project = access.project(projectId);
         Membership me = access.editProject(project);
@@ -118,6 +119,7 @@ public class TaskResource {
     @Fails(status = 400, code = "unknown_phase", when = "phaseId is not a phase of the project")
     @Fails(status = 400, code = "invalid_dates", when = "dueDate would be before startDate")
     @Fails(status = 400, code = "unknown_assignee", when = "assigneeId is not on the team")
+    @Fails(status = 400, code = "unknown_label", when = "one of labelIds is not a label of the organisation")
     public TaskChange update(@PathParam("taskId") long taskId, @Valid @NotNull UpdateTaskRequest request) {
         Task task = find(taskId);
         Project project = Project.findById(task.projectId);

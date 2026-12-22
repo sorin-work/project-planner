@@ -6,6 +6,7 @@ import com.projectplanner.attachment.Attachment;
 import com.projectplanner.attachment.AttachmentFiles;
 import com.projectplanner.auth.User;
 import com.projectplanner.common.ApiException;
+import com.projectplanner.label.TaskLabels;
 import com.projectplanner.notification.NotificationType;
 import com.projectplanner.notification.Notifier;
 import com.projectplanner.org.Membership;
@@ -45,9 +46,11 @@ public class TaskService {
 
     private final AttachmentFiles attachmentFiles;
     private final Event<PlanChanged> planChanged;
+    private final TaskLabels labels;
 
     public TaskService(ActivityLog activity, Notifier notifier, TaskMapper mapper, Clock clock, OrgCalendars calendars,
-                       AttachmentFiles attachmentFiles, Event<PlanChanged> planChanged) {
+                       AttachmentFiles attachmentFiles, Event<PlanChanged> planChanged, TaskLabels labels) {
+        this.labels = labels;
         this.planChanged = planChanged;
         this.activity = activity;
         this.notifier = notifier;
@@ -101,6 +104,9 @@ public class TaskService {
         task.position = nextPosition(project.id, task.status);
         task.updatedAt = now;
         task.persist();
+        if (request.labelIds() != null) {
+            labels.set(project, task.id, request.labelIds());
+        }
 
         activity.record(project.organisationId, project.id, task.id, me.userId, "task.created",
                 "Created " + (task.milestone ? "milestone " : "task ") + task.title);
@@ -152,6 +158,9 @@ public class TaskService {
         } else if (request.assigneeId() != null) {
             task.assigneeId = assigneeIn(project, request.assigneeId());
         }
+        if (request.labelIds() != null) {
+            labels.set(project, task.id, request.labelIds());
+        }
         if (request.status() != null) {
             setStatus(task, request.status(), now);
         }
@@ -188,7 +197,7 @@ public class TaskService {
         }
         ScheduledTask moved = rescheduler(project).shift(task.toScheduled(), days);
         UpdateTaskRequest request = new UpdateTaskRequest(null, null, null, false, null, null, null,
-                moved.start(), moved.due(), false, null, false, null, null);
+                moved.start(), moved.due(), false, null, false, null, null, null);
         return update(me, project, task, request);
     }
 

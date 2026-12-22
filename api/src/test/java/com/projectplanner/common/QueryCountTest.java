@@ -83,13 +83,14 @@ class QueryCountTest {
         // 24 since the missing timesheets count capacity per week: the time off of last week is one more.
         // 25 since the expenses of the active projects count as spent: one grouped query.
         // 26 with the checklists of the tasks it shows, counted in one query for all of them.
-        assertThat(statements(org.owner(), r -> r.get(orgPath("/dashboard")))).isLessThanOrEqualTo(26);
+        // 27 with their labels, likewise.
+        assertThat(statements(org.owner(), r -> r.get(orgPath("/dashboard")))).isLessThanOrEqualTo(27);
     }
 
     @Test
     void theTasksOfAProjectAreAsManyStatementsAsOneTask() {
         // The session check, the project, the membership and the tasks, then for all thousand together the
-        // links, the subtasks, the checklists, the time and the people.
+        // links, the subtasks, the checklists, the time, the people and the labels.
         QuarkusTransaction.requiringNew().run(() -> Task.getEntityManager().createNativeQuery("""
                 insert into checklist_items (task_id, text, done, position)
                 select t.id, 'Step ' || x, mod(x, 2) = 0, x from tasks t join system_range(1, 3) as r (x) on true
@@ -97,8 +98,27 @@ class QueryCountTest {
                 .setParameter("project", org.bigProjectId()).executeUpdate());
         String path = "/api/projects/" + org.bigProjectId() + "/tasks";
         org.owner().as().get(path).then().statusCode(200).body("[0].checklistDone", equalTo(1)).body("[0].checklistTotal", equalTo(3));
-        assertThat(statements(org.owner(), r -> r.get(path))).isLessThanOrEqualTo(9);
-        assertThat(statements(org.owner(), r -> r.get("/api/tasks/" + org.bigProjectTaskId()))).isLessThanOrEqualTo(9);
+        assertThat(statements(org.owner(), r -> r.get(path))).isLessThanOrEqualTo(10);
+        assertThat(statements(org.owner(), r -> r.get("/api/tasks/" + org.bigProjectTaskId()))).isLessThanOrEqualTo(10);
+    }
+
+    @Test
+    void theLabelsOfAllTasksOfAProjectAreOneStatement() {
+        // The session check, the project, the membership, the tasks, their links, subtasks, checklists, time,
+        // assignees and labels: the same for a thousand tasks as for three with a label each.
+        long large = statements(org.owner(), r -> r.get("/api/projects/" + org.bigProjectId() + "/tasks"));
+        assertThat(large).isLessThanOrEqualTo(10);
+
+        Account owner = Api.signup("Lou Label");
+        long projectId = Api.createProject(owner, "LABELQ");
+        for (String name : java.util.List.of("One", "Two", "Three")) {
+            Number label = owner.as().body(Map.of("name", name, "color", "BLUE")).post("/api/orgs/" + owner.orgId() + "/labels")
+                    .then().statusCode(201).extract().path("id");
+            Api.createTask(owner, projectId, Map.of("title", name, "assigneeId", owner.userId(), "labelIds", java.util.List.of(label)));
+        }
+        assertThat(statements(owner, r -> r.get("/api/projects/" + projectId + "/tasks"))).isEqualTo(large);
+        // Labels, with the number of tasks of each, in one query more than the labels.
+        assertThat(statements(owner, r -> r.get("/api/orgs/" + owner.orgId() + "/labels"))).isLessThanOrEqualTo(4);
     }
 
     @Test
@@ -170,9 +190,10 @@ class QueryCountTest {
 
         // Hibernate sends the updates of all tasks as one prepared statement, in batches.
         assertThat(ofMany).isEqualTo(ofFew);
-        // A move answers with two lists of tasks, the moved and the pushed ones, each with its checklists in one query.
+        // A move answers with two lists of tasks, the moved and the pushed ones, each with its checklists
+        // in one query and its labels in another.
         for (long statements : ofMany) {
-            assertThat(statements).isLessThanOrEqualTo(26);
+            assertThat(statements).isLessThanOrEqualTo(28);
         }
     }
 

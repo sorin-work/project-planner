@@ -92,6 +92,32 @@ describe('ListTab filters', () => {
     expect(titles()).toEqual(['Print the form']);
   });
 
+  it('filters by several labels, any of them, and keeps them in the address', async () => {
+    const bug = { id: 3, name: 'Bug', color: 'RED' as const };
+    const copy = { id: 9, name: 'Copy', color: 'BLUE' as const };
+    TestBed.inject(ProjectStore).tasks.set([
+      task(1, 'Website', { labels: [bug, copy] }), task(2, 'Contact form', { labels: [copy] }), task(3, 'Newsletter'),
+    ]);
+    await harness.navigateByUrl('/list?labels=3');
+    expect(titles()).toEqual(['Website']);
+    expect([...el().querySelectorAll('.tasks-table .label-chip')].map((c) => c.textContent?.trim())).toEqual(['Bug', 'Copy']);
+    expect(el().querySelector('app-label-picker summary')?.textContent?.trim()).toBe('Labels: 1');
+
+    const boxes = () => [...el().querySelectorAll<HTMLInputElement>('app-label-picker input')];
+    expect(boxes().map((b) => b.checked)).toEqual([true, false]);
+    boxes()[1].click();
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/list?labels=3,9');
+    expect(titles()).toEqual(['Website', 'Contact form']);
+
+    boxes()[0].click();
+    await harness.fixture.whenStable();
+    boxes()[1].click();
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/list');
+    expect(titles()).toHaveLength(3);
+  });
+
   it('clears the filter and leaves the rest of the address alone', async () => {
     await harness.navigateByUrl('/list?task=3&q=zzz&mine=1');
     expect(titles()).toEqual([]);
