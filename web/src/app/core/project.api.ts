@@ -8,6 +8,7 @@ import {
   CriticalPath,
   DuplicateDefaults,
   Phase,
+  Portfolio,
   Project,
   ProjectHealth,
   ProjectListItem,
@@ -68,6 +69,11 @@ export class ProjectApi {
   /** Every project the caller can see, by name, for a select. Much lighter than `list`. */
   options(orgId: number): Observable<ProjectOption[]> {
     return this.http.get<ProjectOption[]>(`/api/orgs/${orgId}/projects/options`);
+  }
+
+  /** The dates, health and milestones of every project the caller can see. */
+  portfolio(orgId: number): Observable<Portfolio> {
+    return this.http.get<Portfolio>(`/api/orgs/${orgId}/portfolio`);
   }
 
   create(orgId: number, body: ProjectInput): Observable<Project> {
