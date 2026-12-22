@@ -93,6 +93,35 @@ describe('accessibility of the states that open, fail and change', () => {
     await expectNoAxeViolations(el);
   }, 20_000);
 
+  it('finds nothing wrong with the import open on the list, which then shows what was made', async () => {
+    const made = { row: 1, title: 'Texts', status: 'TODO', priority: 'MEDIUM', milestone: false, mistakes: [] };
+    const answer: FakeRoute = {
+      method: 'POST', path: /^\/projects\/7\/tasks\/import$/,
+      body: (req: { body: { dryRun: boolean } }) => ({ imported: !req.body.dryRun, rows: [made], newPhases: [] }),
+    };
+    const { harness, missed } = await render('/projects/7/list', true, [], [answer]);
+    const el = harness.fixture.nativeElement as HTMLElement;
+    const press = async (name: string) => {
+      [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!.click();
+      await later();
+      await harness.fixture.whenStable();
+    };
+    expect(el.querySelector('app-import-dialog')).toBeNull();
+    await press('Import');
+    expect(el.querySelector('dialog.import-dialog')!.hasAttribute('open')).toBe(true);
+    const area = el.querySelector<HTMLTextAreaElement>('#import-text')!;
+    area.value = 'Title\nTexts';
+    area.dispatchEvent(new Event('input'));
+    await press('Next');
+    await expectNoAxeViolations(el);
+    await press('Check');
+    await press('Import 1 task');
+    expect(el.querySelector('dialog.import-dialog')!.hasAttribute('open')).toBe(false);
+    expect(el.querySelector('.alert.success')?.textContent).toBe('1 task imported.');
+    expect(missed).toEqual([]);
+    await expectNoAxeViolations(el);
+  }, 20_000);
+
   it('finds nothing wrong where a page could not be loaded', async () => {
     const failed: FakeRoute = { path: /^\/orgs\/3\/projects$/, error: { status: 503, code: 'unavailable', message: 'The server is busy.' } };
     const { harness } = await render('/projects', true, [], [failed]);

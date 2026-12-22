@@ -19,19 +19,21 @@ function task(id: number, title: string, extra: Partial<Task> = {}): Task {
 
 describe('ListTab filters', () => {
   let harness: RouterTestingHarness;
+  let team: boolean;
   let router: Router;
 
   const el = () => harness.routeNativeElement as HTMLElement;
   const titles = () => [...el().querySelectorAll('.task-title')].map((b) => b.textContent?.trim());
 
   beforeEach(async () => {
+    team = true;
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([{ path: 'list', component: ListTab }]),
         ProjectStore,
-        { provide: OrgContext, useValue: { isTeam: () => true } },
+        { provide: OrgContext, useValue: { isTeam: () => team } },
         { provide: AuthService, useValue: { user: () => ({ id: 7 }) } },
       ],
     });
@@ -93,4 +95,13 @@ describe('ListTab filters', () => {
     expect(router.url).toBe('/list?task=3');
     expect(titles()).toHaveLength(4);
   });
+
+  for (const [who, isTeam] of [['the team', true], ['a client viewer', false]] as const) {
+    it(`${isTeam ? 'offers' : 'does not offer'} the import to ${who}`, async () => {
+      team = isTeam;
+      await harness.navigateByUrl('/list');
+      const buttons = [...el().querySelectorAll('button')].map((b) => b.textContent?.trim());
+      expect(buttons.includes('Import')).toBe(isTeam);
+    });
+  }
 });

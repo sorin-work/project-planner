@@ -1,11 +1,11 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, forkJoin, map, tap } from 'rxjs';
+import { Observable, catchError, forkJoin, map, of, switchMap, tap } from 'rxjs';
 import { messageOf } from '../../core/errors';
-import { Baseline, BaselineComparison, CriticalPath, DependencyType, Member, Phase, Project, ScheduleIssue, Task, TaskChange } from '../../core/models';
+import { Baseline, BaselineComparison, CriticalPath, DependencyType, ImportResult, Member, Phase, Project, ScheduleIssue, Task, TaskChange } from '../../core/models';
 import { CalendarApi } from '../../core/calendar.api';
 import { OrgApi } from '../../core/org.api';
 import { ProjectApi } from '../../core/project.api';
-import { NewTask, TaskApi, TaskPatch } from '../../core/task.api';
+import { ImportBody, NewTask, TaskApi, TaskPatch } from '../../core/task.api';
 import { Holidays, NO_HOLIDAYS } from '../../shared/dates';
 import { brokenLinks } from './schedule-issues';
 
@@ -109,6 +109,33 @@ export class ProjectStore {
         this.tasks.update((all) => [...all, task]);
         this.changed();
       }),
+    );
+  }
+
+  /**
+   * Checks the rows of a file or imports them. After an import the tasks and phases are read
+   * again before the result is given on, so that they are on the screen by then.
+   */
+  importRows(body: ImportBody): Observable<ImportResult> {
+    const project = this.requireProject();
+    return this.tasksApi.importRows(project.id, body).pipe(
+      switchMap((result) =>
+        !result.imported
+          ? of(result)
+          : forkJoin({ tasks: this.tasksApi.list(project.id), phases: this.projects.phases(project.id) }).pipe(
+              tap(({ tasks, phases }) => {
+                // Unless another project was opened in the meantime.
+                if (this.project()?.id === project.id) {
+                  this.tasks.set(tasks);
+                  this.phases.set(phases);
+                  this.changed();
+                }
+              }),
+              map(() => result),
+              // The tasks are there. A page that could not be refreshed must not look like a failed import.
+              catchError(() => of(result)),
+            ),
+      ),
     );
   }
 
