@@ -5,10 +5,12 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { messageOf } from '../../core/errors';
 import { InvoiceApi } from '../../core/invoice.api';
-import { Invoice, InvoiceLine } from '../../core/models';
+import { Invoice, InvoiceLine, InvoicePayment } from '../../core/models';
 import { OrgContext } from '../../core/org-context.service';
-import { formatDate, formatRange } from '../../shared/dates';
+import { Announce } from '../../shared/announce';
+import { formatDate, formatRange, today } from '../../shared/dates';
 import { downloadBlob } from '../reports/reports.page';
+import { STATE_LABELS, centsOf, dueChange, hasPayments, paymentProblem } from './invoice-payments';
 import { formatCents, invoiceActions, invoiceHours, invoiceTitle } from './invoice-text';
 
 /**
@@ -18,7 +20,7 @@ import { formatCents, invoiceActions, invoiceHours, invoiceTitle } from './invoi
  */
 @Component({
   selector: 'app-invoice-page',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Announce],
   template: `
     <div class="page-header no-print">
       <h1><a routerLink="/invoices">Invoices</a> / {{ heading() }}</h1>
@@ -51,16 +53,31 @@ import { formatCents, invoiceActions, invoiceHours, invoiceTitle } from './invoi
       @if (i.creditsInvoiceId) {
         <p class="alert info">Cancels <a [routerLink]="['/invoices', i.creditsInvoiceId]">invoice {{ i.creditsInvoiceNumber }}</a>.</p>
       }
+      @if (i.toPayBackCents) {
+        <p class="alert info no-print">{{ money(i.toPayBackCents, i.currency) }} was paid on
+          {{ i.creditsInvoiceId ? 'the cancelled invoice' : 'this invoice' }} and has to be paid back.</p>
+      }
+      @if (message()) {
+        <p class="alert success no-print" role="status" [appAnnounce]="message()">{{ message() }}</p>
+      }
       <article class="card invoice-paper">
         <header class="invoice-head">
           <div>
             <h2>{{ title(i) }}</h2>
             <p>To {{ i.clientName }}</p>
             <p class="muted small">For {{ formatRange(i.periodFrom, i.periodTo) }}
-              @if (i.issuedAt) { · issued {{ formatDate(i.issuedAt.slice(0, 10)) }} }</p>
+              @if (i.issuedOn) { · issued {{ formatDate(i.issuedOn) }} }</p>
+            @if (i.dueOn) {
+              <p>Due {{ formatDate(i.dueOn, '') }}</p>
+            } @else if (i.paymentTermsDays !== undefined) {
+              <p class="muted small no-print">{{ i.paymentTermsDays ? 'Due ' + i.paymentTermsDays + ' days after it is issued' : 'Due on the day it is issued' }}</p>
+            }
           </div>
           <div class="right">
             <span class="stat-value">{{ money(i.totalCents, i.currency) }}</span>
+            @if (i.state) {
+              <p class="no-print"><span class="pill invoice-{{ i.state.toLowerCase() }}">{{ stateLabels[i.state] }}</span></p>
+            }
           </div>
         </header>
         <table class="table invoice-lines">
@@ -101,12 +118,57 @@ import { formatCents, invoiceActions, invoiceHours, invoiceTitle } from './invoi
           <p class="invoice-notes">{{ i.notes }}</p>
         }
       </article>
+      @if (hasPayments(i)) {
+        <section class="card no-print" aria-labelledby="payments-title">
+          <h2 id="payments-title">Payments</h2>
+          <p>{{ money(i.paidCents, i.currency) }} of {{ money(i.totalCents, i.currency) }} paid@if (i.openCents) {, {{ money(i.openCents, i.currency) }} open}.</p>
+          @if (i.payments.length) {
+            <div class="table-wrap">
+              <table class="table">
+                <thead><tr><th>Day</th><th class="num">Amount</th><th>Note</th><th>Added by</th><th><span class="sr-only">Actions</span></th></tr></thead>
+                <tbody>
+                  @for (p of i.payments; track p.id) {
+                    <tr>
+                      <td class="nowrap">{{ formatDate(p.paidOn) }}</td>
+                      <td class="num">{{ money(p.amountCents, i.currency) }}</td>
+                      <td>{{ p.note }}</td>
+                      <td>{{ p.recordedByName }}</td>
+                      <td class="actions-cell"><button type="button" class="link small danger" [disabled]="busy()" (click)="removePayment(p)"
+                        [attr.aria-label]="'Remove the payment of ' + money(p.amountCents, i.currency) + ' on ' + formatDate(p.paidOn)">remove</button></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+          @if (actions().pay) {
+            <h3>Add a payment</h3>
+            <form class="form-grid" (ngSubmit)="addPayment()">
+              <div class="field"><label for="p-amount">Amount ({{ i.currency }})</label>
+                <input id="p-amount" name="amount" type="number" min="0.01" step="0.01" [(ngModel)]="payAmount" required
+                  [attr.aria-invalid]="payProblem() ? true : null" [attr.aria-describedby]="payProblem() ? 'p-problem' : null" /></div>
+              <div class="field"><label for="p-day">Day it arrived</label>
+                <input id="p-day" name="day" type="date" [(ngModel)]="payDay" required /></div>
+              <div class="field span-2"><label for="p-note">Note</label>
+                <input id="p-note" name="note" maxlength="500" [(ngModel)]="payNote" /></div>
+              @if (payProblem()) {
+                <p id="p-problem" class="field-error span-2" role="alert">{{ payProblem() }}</p>
+              }
+              <div class="actions span-2"><button type="submit" class="primary" [disabled]="busy()">Add payment</button></div>
+            </form>
+          }
+          <p class="muted small">A payment is never changed. Remove a wrong one, which the activity remembers, and add it again.</p>
+        </section>
+      }
       @if (actions().edit) {
         <section class="card no-print">
           <h2>Draft</h2>
           <form class="form-grid" (ngSubmit)="save()">
             <div class="field"><label for="d-tax">Tax rate (%)</label>
               <input id="d-tax" name="tax" type="number" min="0" max="100" step="0.01" [(ngModel)]="taxRatePercent" /></div>
+            <div class="field"><label for="d-due">Due date</label>
+              <input id="d-due" name="due" type="date" aria-describedby="d-due-hint" [(ngModel)]="dueOn" />
+              <p id="d-due-hint" class="muted small">Empty: by the payment terms, from the day it is issued.</p></div>
             <div class="field span-2"><label for="d-notes">Notes on the invoice</label>
               <textarea id="d-notes" name="notes" rows="3" maxlength="2000" [(ngModel)]="notes"></textarea></div>
             <div class="actions span-2"><button type="submit" [disabled]="busy()">Save</button></div>
@@ -133,7 +195,7 @@ export class InvoicePage {
   protected readonly busy = signal(false);
   protected readonly actions = computed(() => {
     const i = this.invoice();
-    return i ? invoiceActions(i) : { edit: false, issue: false, credit: false };
+    return i ? invoiceActions(i) : { edit: false, issue: false, credit: false, pay: false };
   });
   protected readonly heading = computed(() => {
     const i = this.invoice();
@@ -141,12 +203,20 @@ export class InvoicePage {
   });
   protected taxRatePercent = 0;
   protected notes = '';
+  protected dueOn = '';
+  protected payAmount: number | null = null;
+  protected payDay = today();
+  protected payNote = '';
+  protected readonly payProblem = signal<string | null>(null);
+  protected readonly message = signal<string | null>(null);
 
   protected readonly title = invoiceTitle;
   protected readonly money = formatCents;
   protected readonly hours = invoiceHours;
   protected readonly formatRange = formatRange;
   protected readonly formatDate = formatDate;
+  protected readonly stateLabels = STATE_LABELS;
+  protected readonly hasPayments = hasPayments;
 
   constructor() {
     effect(() => {
@@ -156,6 +226,8 @@ export class InvoicePage {
         return;
       }
       this.invoice.set(null);
+      this.message.set(null);
+      this.error.set(null);
       this.api.get(orgId, id).subscribe({ next: (i) => this.show(i), error: (err: unknown) => this.error.set(messageOf(err)) });
     });
   }
@@ -188,7 +260,8 @@ export class InvoicePage {
   }
 
   save(): void {
-    this.run((orgId, id) => this.api.change(orgId, id, { taxRatePercent: this.taxRatePercent || 0, notes: this.notes }));
+    const due = dueChange(this.invoice()?.dueOn, this.dueOn);
+    this.run((orgId, id) => this.api.change(orgId, id, { taxRatePercent: this.taxRatePercent || 0, notes: this.notes, ...due }));
   }
 
   issue(): void {
@@ -197,12 +270,35 @@ export class InvoicePage {
     }
   }
 
-  credit(): void {
-    if (!confirm('Cancel this invoice with a credit note? The credit note is issued at once.')) {
-      return;
-    }
+  addPayment(): void {
     const i = this.invoice();
     if (!i) {
+      return;
+    }
+    const problem = paymentProblem(this.payAmount, i.openCents, this.payDay);
+    this.payProblem.set(problem);
+    const amountCents = centsOf(this.payAmount);
+    if (problem || amountCents === null) {
+      return;
+    }
+    const note = this.payNote.trim() || undefined;
+    this.run((orgId, id) => this.api.addPayment(orgId, id, { amountCents, paidOn: this.payDay, note }), 'Payment added.');
+  }
+
+  removePayment(payment: InvoicePayment): void {
+    const i = this.invoice();
+    if (i && confirm(`Remove the payment of ${formatCents(payment.amountCents, i.currency)}?`)) {
+      this.run((orgId, id) => this.api.removePayment(orgId, id, payment.id), 'Payment removed.');
+    }
+  }
+
+  credit(): void {
+    const i = this.invoice();
+    if (!i) {
+      return;
+    }
+    const back = i.paidCents ? ` ${formatCents(i.paidCents, i.currency)} was paid on it and will have to be paid back.` : '';
+    if (!confirm(`Cancel this invoice with a credit note? The credit note is issued at once.${back}`)) {
       return;
     }
     this.busy.set(true);
@@ -229,17 +325,19 @@ export class InvoicePage {
     });
   }
 
-  private run(request: (orgId: number, id: number) => ReturnType<InvoiceApi['get']>): void {
+  private run(request: (orgId: number, id: number) => ReturnType<InvoiceApi['get']>, done: string | null = null): void {
     const i = this.invoice();
     if (!i || this.busy()) {
       return;
     }
     this.busy.set(true);
     this.error.set(null);
+    this.message.set(null);
     request(this.org.id(), i.id).subscribe({
       next: (updated) => {
         this.busy.set(false);
         this.show(updated);
+        this.message.set(done);
       },
       error: (err: unknown) => {
         this.busy.set(false);
@@ -252,5 +350,11 @@ export class InvoicePage {
     this.invoice.set(invoice);
     this.taxRatePercent = invoice.taxRatePercent;
     this.notes = invoice.notes ?? '';
+    this.dueOn = invoice.dueOn ?? '';
+    // The rest is what usually arrives.
+    this.payAmount = invoice.openCents ? invoice.openCents / 100 : null;
+    this.payDay = today();
+    this.payNote = '';
+    this.payProblem.set(null);
   }
 }

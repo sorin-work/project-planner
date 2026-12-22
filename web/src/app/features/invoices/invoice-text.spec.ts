@@ -19,10 +19,11 @@ describe('invoice text', () => {
     expect(invoiceHours(14)).toBe('0.23');
   });
 
-  it('only lets a draft change, and an issued invoice be credited once', () => {
-    expect(invoiceActions({ kind: 'INVOICE', status: 'DRAFT' })).toEqual({ edit: true, issue: true, credit: false });
-    expect(invoiceActions({ kind: 'INVOICE', status: 'ISSUED' })).toEqual({ edit: false, issue: false, credit: true });
-    expect(invoiceActions({ kind: 'INVOICE', status: 'ISSUED', creditedById: 4 }).credit).toBe(false);
-    expect(invoiceActions({ kind: 'CREDIT_NOTE', status: 'ISSUED' }).credit).toBe(false);
+  it('only lets a draft change, and an issued invoice be credited once and paid while something is open', () => {
+    expect(invoiceActions({ kind: 'INVOICE', status: 'DRAFT', openCents: 0 })).toEqual({ edit: true, issue: true, credit: false, pay: false });
+    expect(invoiceActions({ kind: 'INVOICE', status: 'ISSUED', openCents: 5 })).toEqual({ edit: false, issue: false, credit: true, pay: true });
+    expect(invoiceActions({ kind: 'INVOICE', status: 'ISSUED', openCents: 0 })).toEqual({ edit: false, issue: false, credit: true, pay: false });
+    expect(invoiceActions({ kind: 'INVOICE', status: 'ISSUED', creditedById: 4, openCents: 0 })).toMatchObject({ credit: false, pay: false });
+    expect(invoiceActions({ kind: 'CREDIT_NOTE', status: 'ISSUED', openCents: 0 })).toMatchObject({ credit: false, pay: false });
   });
 });

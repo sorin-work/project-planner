@@ -1,12 +1,17 @@
-import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
 import { messageOf } from '../../core/errors';
 import { InvoiceApi } from '../../core/invoice.api';
 import { Client, InvoiceGrouping, InvoiceSummary } from '../../core/models';
 import { OrgApi } from '../../core/org.api';
 import { OrgContext } from '../../core/org-context.service';
-import { addDays, formatRange, today } from '../../shared/dates';
+import { addDays, formatDate, formatRange, today } from '../../shared/dates';
+import {
+  INVOICE_FILTERS, InvoiceFilter, STATE_LABELS, filterInvoices, filterOfParam, openTotals, paramOfFilter,
+} from './invoice-payments';
 import { formatCents, invoiceTitle } from './invoice-text';
 
 /** The invoices of the organisation, and a draft for a client and a period. For owners and managers. */
@@ -39,20 +44,34 @@ import { formatCents, invoiceTitle } from './invoice-text';
           <div class="actions span-2"><button type="submit" class="primary" [disabled]="!clientId || busy()">Make a draft</button></div>
         </form>
       </section>
-      <section class="card">
+      <section class="card table-wrap">
+        <div class="toolbar">
+          <label>Show
+            <select [value]="filter()" (change)="show($any($event.target).value)">
+              @for (f of filters; track f.value) { <option [value]="f.value" [selected]="f.value === filter()">{{ f.label }}</option> }
+            </select></label>
+          @for (t of totals(); track t.currency) {
+            <span><strong>{{ money(t.openCents, t.currency) }}</strong> open@if (t.overdueCents) {, {{ money(t.overdueCents, t.currency) }} of it overdue}</span>
+          }
+        </div>
         <table class="table">
-          <thead><tr><th>Invoice</th><th>Client</th><th>Period</th><th class="num">Total</th></tr></thead>
+          <thead><tr><th>Invoice</th><th>Client</th><th>Period</th><th>State</th><th>Due</th><th class="num">Total</th><th class="num">Open</th></tr></thead>
           <tbody>
-            @for (i of invoices(); track i.id) {
+            @for (i of shown(); track i.id) {
               <tr>
-                <td><a [routerLink]="['/invoices', i.id]">{{ title(i) }}</a>
-                  @if (i.creditedById) { <span class="muted small">cancelled</span> }</td>
+                <td><a [routerLink]="['/invoices', i.id]">{{ title(i) }}</a></td>
                 <td>{{ i.clientName }}</td>
                 <td class="nowrap">{{ formatRange(i.periodFrom, i.periodTo) }}</td>
+                <td>
+                  @if (i.state) { <span class="pill invoice-{{ i.state.toLowerCase() }}">{{ stateLabels[i.state] }}</span> }
+                  @if (i.toPayBackCents) { <span class="muted small">{{ money(i.toPayBackCents, i.currency) }} to pay back</span> }
+                </td>
+                <td class="nowrap">{{ i.dueOn ? formatDate(i.dueOn) : '' }}</td>
                 <td class="num">{{ money(i.totalCents, i.currency) }}</td>
+                <td class="num">{{ i.openCents ? money(i.openCents, i.currency) : '' }}</td>
               </tr>
             } @empty {
-              <tr><td colspan="4" class="muted">No invoices yet.</td></tr>
+              <tr><td colspan="7" class="muted">{{ invoices().length ? 'No invoices in this state.' : 'No invoices yet.' }}</td></tr>
             }
           </tbody>
         </table>
@@ -65,9 +84,18 @@ export class InvoicesPage {
   private readonly api = inject(InvoiceApi);
   private readonly orgApi = inject(OrgApi);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   protected readonly org = inject(OrgContext);
 
   protected readonly invoices = signal<InvoiceSummary[]>([]);
+  protected readonly filters = INVOICE_FILTERS;
+  /** The filter lives in ?state= so that it can be linked to and survives going back. */
+  protected readonly filter = toSignal(this.route.queryParamMap.pipe(map((q) => filterOfParam(q.get('state')))), {
+    initialValue: filterOfParam(this.route.snapshot.queryParamMap.get('state')),
+  });
+  protected readonly shown = computed(() => filterInvoices(this.invoices(), this.filter()));
+  /** Of all invoices, whatever the filter shows. */
+  protected readonly totals = computed(() => openTotals(this.invoices()));
   protected readonly clients = signal<Client[]>([]);
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
@@ -81,6 +109,8 @@ export class InvoicesPage {
   protected readonly title = invoiceTitle;
   protected readonly money = formatCents;
   protected readonly formatRange = formatRange;
+  protected readonly formatDate = formatDate;
+  protected readonly stateLabels = STATE_LABELS;
 
   constructor() {
     effect(() => {
@@ -91,6 +121,10 @@ export class InvoicesPage {
       this.api.list(orgId).subscribe({ next: (list) => this.invoices.set(list), error: (err: unknown) => this.error.set(messageOf(err)) });
       this.orgApi.clients(orgId).subscribe({ next: (c) => this.clients.set(c) });
     });
+  }
+
+  show(filter: InvoiceFilter): void {
+    void this.router.navigate([], { relativeTo: this.route, queryParams: { state: paramOfFilter(filter) }, queryParamsHandling: 'merge' });
   }
 
   draft(): void {

@@ -19,15 +19,17 @@ export function invoiceHours(minutes: number): string {
 }
 
 /** What can be done with an invoice now. */
-export function invoiceActions(invoice: Pick<Invoice, 'kind' | 'status' | 'creditedById'>): {
+export function invoiceActions(invoice: Pick<Invoice, 'kind' | 'status' | 'creditedById' | 'openCents'>): {
   edit: boolean;
   issue: boolean;
   credit: boolean;
+  pay: boolean;
 } {
   const draft = invoice.status === 'DRAFT';
   return {
     edit: draft,
     issue: draft,
     credit: !draft && invoice.kind === 'INVOICE' && !invoice.creditedById,
+    pay: !draft && invoice.kind === 'INVOICE' && !invoice.creditedById && invoice.openCents > 0,
   };
 }
