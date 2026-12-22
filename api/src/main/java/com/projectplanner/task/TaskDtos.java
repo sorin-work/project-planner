@@ -17,6 +17,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.stream.Stream;
 
 public final class TaskDtos {
 
@@ -63,6 +64,31 @@ public final class TaskDtos {
     public record ShiftRequest(@NotNull @Min(-3650) @Max(3650) Integer days) {
     }
 
+    /** The most tasks one bulk change takes. */
+    public static final int MAX_BULK_TASKS = 200;
+
+    /**
+     * One change to several tasks of a project. The fields are those of {@link UpdateTaskRequest}
+     * and {@link ShiftRequest}, but exactly one of them may be sent.
+     */
+    @Schema(description = "The tasks and exactly one change. A flag counts as a change when it is true.")
+    public record BulkTaskRequest(
+            @NotNull @Size(min = 1, max = MAX_BULK_TASKS) List<@NotNull Long> taskIds,
+            TaskStatus status,
+            Long assigneeId,
+            @Schema(description = "Send true to leave the tasks with nobody.") boolean clearAssignee,
+            Priority priority,
+            Long phaseId,
+            @Schema(description = "Send true to take the tasks out of their phase.") boolean clearPhase,
+            @Schema(description = "Working days. Negative is earlier.") @Min(-3650) @Max(3650) Integer shiftDays,
+            @Schema(description = "Send true to delete the tasks with their subtasks.") boolean delete) {
+
+        int changes() {
+            return (int) Stream.of(status != null, assigneeId != null, clearAssignee, priority != null, phaseId != null, clearPhase,
+                    shiftDays != null, delete).filter(sent -> sent).count();
+        }
+    }
+
     /** The most working days a lag or a lead can be. */
     public static final int MAX_LAG_DAYS = 365;
 
@@ -102,6 +128,17 @@ public final class TaskDtos {
     /** A change to one task plus every dependant that had to move because of it. */
     public record TaskChange(TaskResponse task,
                              @Schema(description = "The tasks that were pushed back because they depend on this one. Empty when nothing had to move.") List<TaskResponse> rescheduled) {
+    }
+
+    /** What one change to several tasks did. */
+    public record BulkTaskChange(
+            @Schema(description = "The chosen tasks that are different now. One that was like that already is not among them.") List<TaskResponse> changed,
+            @Schema(description = "The tasks that were not chosen and were pushed back because they depend on one that was.") List<TaskResponse> rescheduled,
+            @Schema(description = "The ids of the tasks that were deleted, their subtasks included.") List<Long> deleted,
+            @Schema(description = "The chosen tasks that could not be moved because they have no dates.") List<TaskName> withoutDates) {
+    }
+
+    public record TaskName(long id, String title) {
     }
 
     /**

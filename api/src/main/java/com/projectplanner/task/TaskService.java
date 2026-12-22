@@ -30,6 +30,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 
 import static com.projectplanner.common.Text.blankToNull;
 
@@ -68,7 +69,7 @@ public class TaskService {
     }
 
     /** Moves and pushes in the working days of the project's organisation. */
-    private Rescheduler rescheduler(Project project) {
+    Rescheduler rescheduler(Project project) {
         return new Rescheduler(calendars.of(project.organisationId));
     }
 
@@ -194,18 +195,25 @@ public class TaskService {
     public void delete(Membership me, Project project, Task task) {
         lockPlan(project);
         activity.record(project.organisationId, project.id, null, me.userId, "task.deleted", "Deleted " + task.title);
-        TaskDependency.delete("predecessorId = ?1 or successorId = ?1", task.id);
-        List<Task> subtasks = Task.list("parentId", task.id);
-        // The rows of the attachments go with the tasks by the foreign key, the files once that is committed.
-        List<Long> ids = new ArrayList<>(subtasks.stream().map(t -> t.id).toList());
-        ids.add(task.id);
-        attachmentFiles.deleteAfterCommit(Attachment.keysOfTasks(ids));
-        for (Task subtask : subtasks) {
-            TaskDependency.delete("predecessorId = ?1 or successorId = ?1", subtask.id);
-            subtask.delete();
-        }
-        task.delete();
+        deleteWithSubtasks(List.of(task));
         planChanged.fire(new PlanChanged(project.id));
+    }
+
+    /**
+     * Deletes these tasks and all of their subtasks, with their links and files, in as many
+     * statements for many tasks as for one. A subtask may be among them next to its parent.
+     * Returns the ids of everything that went.
+     */
+    List<Long> deleteWithSubtasks(List<Task> tasks) {
+        Set<Long> all = new TreeSet<>(tasks.stream().map(t -> t.id).toList());
+        Task.<Task>list("parentId in ?1", List.copyOf(all)).forEach(t -> all.add(t.id));
+        // The rows of the attachments go with the tasks by the foreign key, the files once that is committed.
+        attachmentFiles.deleteAfterCommit(Attachment.keysOfTasks(all));
+        TaskDependency.delete("predecessorId in ?1 or successorId in ?1", all);
+        // The subtasks first: deleting a parent takes them along by the foreign key.
+        Task.delete("id in ?1 and parentId is not null", all);
+        Task.delete("id in ?1", all);
+        return List.copyOf(all);
     }
 
     /**
@@ -273,7 +281,7 @@ public class TaskService {
         task.dueDate = due;
     }
 
-    private static void setStatus(Task task, TaskStatus status, Instant now) {
+    static void setStatus(Task task, TaskStatus status, Instant now) {
         if (status == TaskStatus.DONE && task.completedAt == null) {
             task.completedAt = now;
         } else if (status != TaskStatus.DONE) {
@@ -298,7 +306,7 @@ public class TaskService {
         return (int) Task.count("projectId = ?1 and status = ?2 and parentId is null", projectId, status);
     }
 
-    private void notifyAssigned(Membership me, Project project, Task task) {
+    void notifyAssigned(Membership me, Project project, Task task) {
         User actor = User.findById(me.userId);
         notifier.notify(task.assigneeId, project.organisationId, me.userId, NotificationType.ASSIGNED,
                 actor.name + " assigned you " + task.title + " in " + project.name, project.id, task.id);

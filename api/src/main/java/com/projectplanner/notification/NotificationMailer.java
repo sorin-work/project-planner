@@ -267,7 +267,8 @@ public class NotificationMailer {
         String week = n.weekStart == null ? "" : " for the week of " + n.weekStart;
         return switch (n.type) {
             case MENTIONED -> "You were mentioned in a comment.";
-            case ASSIGNED -> "A task was assigned to you.";
+            // Several tasks at once are one notification, about the project and not one of them.
+            case ASSIGNED -> n.taskId == null ? "Tasks were assigned to you." : "A task was assigned to you.";
             case COMMENTED -> "There is a new comment on a task assigned to you.";
             case TIMESHEET_SUBMITTED -> "A timesheet" + week + " is waiting for your approval.";
             case TIMESHEET_APPROVED -> "Your timesheet" + week + " was approved.";
