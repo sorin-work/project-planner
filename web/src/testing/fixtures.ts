@@ -1,6 +1,6 @@
 import { HttpRequest } from '@angular/common/http';
 import {
-  ActivityEntry, Attachment, Baseline, BaselineComparison, Client, Comment, CriticalPath, Dashboard, Invoice, InvoiceSummary, Member, Notification, Phase,
+  ActivityEntry, Attachment, Baseline, BaselineComparison, ChecklistItem, Client, Comment, CriticalPath, Dashboard, Invoice, InvoiceSummary, Member, Notification, Phase,
   Project, ProjectHealth, ProjectListItem, ScheduleIssue, Task, TimeEntry, Week, Workload,
 } from '../app/core/models';
 import { addDays, today, weekStart } from '../app/shared/dates';
@@ -31,7 +31,7 @@ function task(id: number, title: string, start: number, due: number, extra: Part
 export const TASKS: Task[] = [
   task(1, 'Design', 0, 4, { phaseId: 11, status: 'IN_PROGRESS', assigneeId: 1, assigneeName: 'Ann Lee' }),
   task(2, 'Build', 3, 9, {
-    phaseId: 11, assigneeId: 2, assigneeName: 'Bo Kim', subtaskCount: 1,
+    phaseId: 11, assigneeId: 2, assigneeName: 'Bo Kim', subtaskCount: 1, checklistDone: 1, checklistTotal: 2,
     predecessors: [{ id: 50, predecessorId: 1, successorId: 2, lagDays: 0, type: 'FS' }],
   }),
   task(3, 'Endpoints', 3, 4, { phaseId: 11, parentId: 2 }),
@@ -148,6 +148,11 @@ const MY_TASKS = {
   ],
 };
 
+const CHECKLIST: ChecklistItem[] = [
+  { id: 71, taskId: 2, text: 'Tell the client', done: true, doneById: 1, doneByName: 'Ann Lee', doneAt: now },
+  { id: 72, taskId: 2, text: 'Archive the folder', done: false },
+];
+
 /** Issued, late and paid in part. */
 export const INVOICE: Invoice = {
   id: 71, kind: 'INVOICE', status: 'ISSUED', number: 12, clientId: 5, clientName: 'Acme', periodFrom: '2026-01-01', periodTo: '2026-01-31',
@@ -225,4 +230,5 @@ export const FIXTURES: FakeRoute[] = [
   { method: 'PATCH', path: /^\/tasks\/\d+$/, body: (req: HttpRequest<unknown>) => ({ task: { ...taskFrom(req), ...(req.body as object) }, rescheduled: [] }) },
   { path: /^\/tasks\/\d+\/comments$/, body: COMMENTS },
   { path: /^\/tasks\/\d+\/attachments$/, body: FILES },
+  { path: /^\/tasks\/\d+\/checklist$/, body: CHECKLIST },
 ];
