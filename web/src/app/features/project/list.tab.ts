@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -8,14 +8,16 @@ import { TaskStatus } from '../../core/models';
 import { OrgContext } from '../../core/org-context.service';
 import { formatRange, today } from '../../shared/dates';
 import { PRIORITIES, PRIORITY_LABELS, TASK_STATUSES, TASK_STATUS_LABELS, formatHours } from '../../shared/format';
+import { BulkBar } from './bulk-bar';
 import { injectOpenTask } from './open-task';
 import { ProjectStore } from './project.store';
 import { TaskFilter, assigneesOf, filterFromParams, filterRows, filterToParams, isFiltering } from './task-filter';
 import { groupTasks } from './task-groups';
+import { keepShown, pick, selectableIds } from './task-selection';
 
 @Component({
   selector: 'app-list-tab',
-  imports: [FormsModule],
+  imports: [FormsModule, BulkBar],
   template: `
     <div class="toolbar task-filters">
       <input type="search" class="compact" placeholder="Filter tasks…" aria-label="Filter tasks by text" [value]="filter().text"
@@ -56,6 +58,9 @@ import { groupTasks } from './task-groups';
         }
       </span>
     </div>
+    @if (org.isTeam() && store.tasks().length) {
+      <app-bulk-bar [selected]="selected()" [shown]="selectable()" (selectAll)="selectAll($event)" />
+    }
     @if (error()) {
       <p class="alert error" role="alert">{{ error() }}</p>
     }
@@ -73,6 +78,10 @@ import { groupTasks } from './task-groups';
               <tr [class.subtask]="row.depth > 0" [class.critical]="store.criticalIds().has(row.task.id)" [class.context-row]="row.context"
                 [attr.title]="row.context ? 'Shown because a subtask matches the filter' : null">
                 <td>
+                  @if (org.isTeam() && !row.context) {
+                    <input type="checkbox" class="task-pick" [checked]="selected().has(row.task.id)" [attr.aria-label]="'Select ' + row.task.title"
+                      (click)="pickTask(row.task.id, $any($event.target).checked, $event.shiftKey)" />
+                  }
                   <button type="button" class="link task-title" [attr.data-task]="row.task.id" (click)="openTask(row.task.id)">
                     @if (row.task.milestone) { <span class="diamond">◆</span> }
                     {{ row.task.title }}
@@ -148,6 +157,15 @@ export class ListTab {
   /** How many tasks pass the filter, not counting the ones that are only there for a subtask. */
   protected readonly shown = computed(() => this.groups().reduce((n, group) => n + group.rows.filter((row) => !row.context).length, 0));
 
+  protected readonly selectable = computed(() => selectableIds(this.groups()));
+  /** The ticked tasks. What a filter or another change takes off the screen is no longer ticked, and stays so when it comes back. */
+  protected readonly selected = linkedSignal<number[], ReadonlySet<number>>({
+    source: this.selectable,
+    computation: (shown, previous) => keepShown(previous?.value ?? new Set(), shown),
+  });
+  /** The box that was clicked last, where a click with Shift starts from. */
+  private lastPicked: number | null = null;
+
   protected readonly statuses = TASK_STATUSES;
   protected readonly priorities = PRIORITIES;
   protected readonly statusLabels = TASK_STATUS_LABELS;
@@ -168,6 +186,17 @@ export class ListTab {
 
   clearFilter(): void {
     this.setFilter({ text: '', assignee: null, status: null, priority: null, hideDone: false, mineOnly: false });
+  }
+
+  /** A click on a box, or Space on it. With Shift everything from the last box to this one takes its state. */
+  pickTask(id: number, on: boolean, range: boolean): void {
+    this.selected.set(pick(this.selected(), this.selectable(), id, on, range ? this.lastPicked : null));
+    this.lastPicked = id;
+  }
+
+  selectAll(on: boolean): void {
+    this.selected.set(new Set(on ? this.selectable() : []));
+    this.lastPicked = null;
   }
 
   isOverdue(task: { status: TaskStatus; dueDate?: string }): boolean {

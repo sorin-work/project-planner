@@ -311,6 +311,18 @@ export interface TaskChange {
   rescheduled: Task[];
 }
 
+/** What one change to several tasks did. */
+export interface BulkTaskChange {
+  /** The chosen tasks that are different now, without the ones that were like that already. */
+  changed: Task[];
+  /** Tasks that were not chosen and were pushed back because they wait for one that was. */
+  rescheduled: Task[];
+  /** Ids, those of the subtasks that went along included. */
+  deleted: number[];
+  /** Chosen tasks that could not be moved because they have no dates. */
+  withoutDates: { id: number; title: string }[];
+}
+
 export interface TaskTiming {
   taskId: number;
   earlyStart: string;
