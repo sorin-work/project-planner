@@ -152,6 +152,7 @@ const taskFrom = (req: HttpRequest<unknown>) => TASKS.find((t) => req.url.endsWi
 
 export const FIXTURES: FakeRoute[] = [
   { path: /^\/me$/, body: ME },
+  { path: /^\/me\/two-factor$/, body: { on: true, since: '2026-03-01T09:00:00Z', recoveryCodesLeft: 8 } },
   { path: /^\/auth\/options$/, body: { mail: true, inviteLinkRequired: false } },
   { path: /^\/me\/notification-preferences$/, body: { mailAvailable: true, preferences: [
     { type: 'MENTIONED', delivery: 'EMAIL', byDefault: 'EMAIL' },

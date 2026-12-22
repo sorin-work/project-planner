@@ -2001,6 +2001,27 @@ tr.context-row > td {
   background: color-mix(in srgb, var(--primary) 8%, var(--surface));
 }
 
+/* Two-factor sign-in on the Settings page. */
+.qr-code {
+  display: block;
+  width: 13rem;
+  height: 13rem;
+  margin: 0.75rem 0;
+}
+
+.setup-key {
+  overflow-wrap: anywhere;
+}
+
+.recovery-codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.25rem 1rem;
+  margin: 0.75rem 0;
+  padding: 0;
+  list-style: none;
+}
+
 /* Invoices: the paper part is what the browser prints. */
 .print-only {
   display: none;
