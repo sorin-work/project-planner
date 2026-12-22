@@ -91,6 +91,38 @@ describe('ProjectStore schedule issues', () => {
     expect(store.brokenLinks().size).toBe(0);
   });
 
+  it('reads the tasks and phases again after an import, and before it says so', () => {
+    load([]);
+    const body = { rows: [{ title: 'Texts', phase: 'Write' }], dryRun: false, leaveUnknownUnassigned: false };
+    let done = 0;
+    store.importRows({ ...body, dryRun: true }).subscribe(() => done++);
+    http.expectOne('/api/projects/7/tasks/import').flush({ imported: false, rows: [], newPhases: [] });
+    // Nothing was written, so nothing is read.
+    http.verify();
+    expect(done).toBe(1);
+
+    store.importRows(body).subscribe(() => done++);
+    http.expectOne('/api/projects/7/tasks/import').flush({ imported: true, rows: [], newPhases: ['Write'] });
+    expect(done).toBe(1);
+    http.expectOne('/api/projects/7/tasks').flush([design, build, { ...build, id: 3, title: 'Texts' }]);
+    http.expectOne('/api/projects/7/phases').flush([{ id: 5, projectId: 7, name: 'Write', position: 0 }]);
+    expect(done).toBe(2);
+    expect(store.tasks()).toHaveLength(3);
+    expect(store.phases().map((p) => p.name)).toEqual(['Write']);
+    http.expectOne('/api/projects/7/critical-path').flush(noPath);
+    http.expectOne('/api/projects/7/schedule-issues').flush([]);
+  });
+
+  it('does not call an import failed when only the reading afterwards failed', () => {
+    load([]);
+    let imported = false;
+    store.importRows({ rows: [{ title: 'Texts' }], dryRun: false, leaveUnknownUnassigned: false }).subscribe((r) => (imported = r.imported));
+    http.expectOne('/api/projects/7/tasks/import').flush({ imported: true, rows: [], newPhases: [] });
+    http.expectOne('/api/projects/7/phases').flush([]);
+    http.expectOne('/api/projects/7/tasks').flush('down', { status: 503, statusText: 'Service Unavailable' });
+    expect(imported).toBe(true);
+  });
+
   it('drops the warnings and keeps the reason when they cannot be refreshed after a change', () => {
     load([early]);
     store.shiftTask(1, 5).subscribe();

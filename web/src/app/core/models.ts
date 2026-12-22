@@ -388,6 +388,55 @@ export interface Task {
   labels?: TaskLabel[];
 }
 
+/** One row of a file to import. The phase, the parent and the assignee are named, not given by id. */
+export interface ImportRow {
+  title: string;
+  description?: string;
+  phase?: string;
+  parent?: string;
+  assignee?: string;
+  status?: TaskStatus;
+  priority?: Priority;
+  estimateHours?: number;
+  startDate?: string;
+  dueDate?: string;
+  milestone?: boolean;
+}
+
+export interface ImportMistake {
+  /** The field of the row, named as in {@link ImportRow}. */
+  field: string;
+  code: string;
+  message: string;
+}
+
+/** What becomes of a row. A field with a mistake is left out. */
+export interface ImportedRow {
+  /** The place of the row in the request, counted from 1. */
+  row: number;
+  taskId?: number;
+  title: string;
+  phase?: string;
+  parent?: string;
+  assigneeId?: number;
+  assigneeName?: string;
+  status: TaskStatus;
+  priority: Priority;
+  estimateHours?: number;
+  startDate?: string;
+  dueDate?: string;
+  milestone: boolean;
+  mistakes: ImportMistake[];
+}
+
+export interface ImportResult {
+  /** False for a dry run, and when a row has a mistake. Nothing was written then. */
+  imported: boolean;
+  rows: ImportedRow[];
+  /** The phases that do not exist yet and are made. */
+  newPhases: string[];
+}
+
 /** One line of a task's checklist. Who ticked it and when are only there while it is done. */
 export interface ChecklistItem {
   id: number;

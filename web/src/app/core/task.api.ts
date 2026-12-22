@@ -1,7 +1,10 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { Attachment, AttachmentLink, BulkTaskChange, ChecklistItem, Comment, Dependency, DependencyType, Priority, Task, TaskChange, TaskStatus } from './models';
+import {
+  Attachment, AttachmentLink, BulkTaskChange, ChecklistItem, Comment, Dependency, DependencyType, ImportResult, ImportRow, Priority, Task,
+  TaskChange, TaskStatus,
+} from './models';
 
 export interface NewTask {
   title: string;
@@ -16,6 +19,13 @@ export interface NewTask {
   assigneeId?: number | null;
   milestone?: boolean;
   labelIds?: number[];
+}
+
+export interface ImportBody {
+  rows: ImportRow[];
+  /** Only say what would be made and what is wrong. */
+  dryRun: boolean;
+  leaveUnknownUnassigned: boolean;
 }
 
 export interface TaskPatch {
@@ -64,6 +74,11 @@ export class TaskApi {
 
   create(projectId: number, body: NewTask): Observable<Task> {
     return this.http.post<Task>(`/api/projects/${projectId}/tasks`, body);
+  }
+
+  /** Makes all of the rows into tasks, or none of them when one has a mistake. */
+  importRows(projectId: number, body: ImportBody): Observable<ImportResult> {
+    return this.http.post<ImportResult>(`/api/projects/${projectId}/tasks/import`, body);
   }
 
   update(id: number, patch: TaskPatch): Observable<TaskChange> {

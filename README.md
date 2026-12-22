@@ -84,6 +84,13 @@ the point is knowing whether a project will land on time and on budget.
   end or outside its parent, the button says so first. The project list marks a plan
   that has issues with their count, and the Overview has a line with a link to the
   timeline, so they show before anybody opens it.
+- **Import from CSV**: "Import" on the List tab takes a CSV file, or rows pasted from a
+  spreadsheet, and makes a task of each: title, description, phase, parent, assignee,
+  status, priority, estimate, dates, milestone. The usual column names of Trello, Asana,
+  Jira and Excel are recognised and each can be set by hand. Before anything is written
+  it shows what every row becomes and what is wrong with it, and a file with a mistake
+  imports nothing. Phases that do not exist are made when an owner or a manager imports.
+  When `03/04/2026` can be two days, it asks. Up to 1000 rows at a time.
 - **Critical path** (CPM forward/backward pass over working days) with float per task.
   A finished task stays at its own dates: what is done is no longer a plan, so it has no
   float and is never critical, while the tasks that wait for it still follow it. When
@@ -348,6 +355,7 @@ dependencies, so they are tested in isolation:
 | `Utilisation`         | Billable time as a share of capacity, per person and in total        |
 | `ReportRange`         | This and last week or month from the organisation's date, or two dates |
 | `MissingTimesheets`   | Who has not submitted a finished week, and the limits on reminders   |
+| `ImportPlan`          | What the rows of an import become and what is wrong with them, for the dry run and the import alike |
 | `PaymentRule`         | Whether an issued invoice is open, partly paid, paid, overdue or cancelled, and its due date |
 | `RateResolver`        | Picks the hourly rate for a piece of time                            |
 | `MentionParser`       | Finds @handles in comments (and ignores email addresses)             |
@@ -1079,6 +1087,9 @@ Everything works from the keyboard, and what changes out of sight is read out:
   changed text and Escape leaves it as it was; the focus goes back to the button.
 - **Search**: Ctrl+K (Cmd+K on a Mac) opens it as a modal dialog. The focus stays in it,
   and goes back where it was when it closes.
+- **Import**: a modal dialog in three steps. Each step moves the focus to its heading, and
+  what the check found is read out. Mistakes are in the cell of the row they belong to.
+  Escape closes it, and what was pasted is still there when it opens again.
 - **Several tasks in the list**: every box is labelled with its task, and Shift with Space
   takes a range as Shift with a click does. The number of ticked tasks is read out when it
   changes, and so is what a change did. The change is picked first and sent with "Apply",
@@ -1301,6 +1312,17 @@ carries `today`, the organisation's date, so that the page can tell overdue from
 The visibility is the search's own: tasks of the organisation's projects, and for a client
 viewer of their client's, whoever they are assigned to. It is a fixed number of
 statements however many tasks the organisation has (`QueryCountTest`).
+
+`POST /projects/{project}/tasks/import` takes up to 1000 rows with typed values, in which
+the phase, the parent and the assignee are named rather than given by id. It answers 200
+with a line per row, also when rows have mistakes: `imported` says whether anything was
+written, and each mistake has a `field`, a stable `code` and a `message`. `dryRun` runs
+the same checks and writes nothing. A parent is a top-level task of the project or a row
+without a parent of its own, before or after its subtasks, and a title that two of
+them have is a mistake. The whole file is one activity entry and one notification per
+person, and a thousand rows send as many statements as ten, apart from the batches that
+write them. The CSV itself is read in the browser (`csv-reader.ts`, with the columns, dates and
+values guessed in the `import-*.ts` files beside it), so the API never sees a file.
 
 `/orgs/{org}/holidays` lists the holidays (`?from=&to=` optional) for every member, client
 viewers included since they see the timeline, and takes `POST`, `PUT /{id}` and

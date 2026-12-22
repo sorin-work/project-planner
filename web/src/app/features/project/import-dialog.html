@@ -1,0 +1,163 @@
+<dialog #dialog class="import-dialog" aria-labelledby="import-heading" (close)="onClosed()">
+  <div class="import-panel">
+    <div class="import-head">
+      <h2 #heading id="import-heading" tabindex="-1">{{ headings[step()] }}</h2>
+      <button type="button" class="icon-button" aria-label="Close import" (click)="close()">✕</button>
+    </div>
+
+    <!-- Always there, so that a screen reader reads it when it fills. The regions of the shell are out of reach behind the dialog. -->
+    <p class="sr-only" role="status">{{ step() === 'preview' ? summary() : '' }}</p>
+
+    <div class="import-body">
+      @if (error(); as text) {
+        <p class="alert error" role="alert">{{ text }}</p>
+      }
+
+      @switch (step()) {
+        @case ('source') {
+          <div class="field">
+            <label for="import-file">A CSV file</label>
+            <input id="import-file" type="file" accept=".csv,.tsv,.txt,text/csv,text/plain,text/tab-separated-values" (change)="pick($event)" />
+          </div>
+          <div class="field">
+            <label for="import-text">Or rows copied from a spreadsheet</label>
+            <textarea id="import-text" class="import-text" rows="12" spellcheck="false" [value]="text()" (input)="text.set($any($event.target).value)"
+              aria-describedby="import-text-hint"></textarea>
+            <p id="import-text-hint" class="muted small">
+              One row is one task, and only a title is needed. Up to {{ maxRows }} rows at a time. The next step says which column is which,
+              and nothing is imported before you have seen what will be made.
+            </p>
+          </div>
+        }
+
+        @case ('columns') {
+          <p class="muted">{{ rowCount(dataRows().length) }}{{ fileName() ? ' in ' + fileName() : '' }}.</p>
+          <div class="form-grid import-columns">
+            <div class="field">
+              <label for="import-delimiter">Between the cells</label>
+              <select id="import-delimiter" [ngModel]="reader().delimiter" (ngModelChange)="setDelimiter($event)">
+                <option value=",">Comma</option>
+                <option value=";">Semicolon</option>
+                <option value="{{ tab }}">Tab</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="checkbox">
+                <input type="checkbox" [ngModel]="hasHeader()" (ngModelChange)="setHeader($event)" />
+                The first row has the names of the columns
+              </label>
+            </div>
+            @for (f of fields; track f.field) {
+              <div class="field">
+                <label [for]="'import-' + f.field">{{ f.label }}{{ f.field === 'title' ? ' (needed)' : '' }}</label>
+                <select [id]="'import-' + f.field" [ngModel]="columns()[f.field] ?? null" (ngModelChange)="setColumn(f.field, $event)">
+                  <option [ngValue]="null">Not in the file</option>
+                  @for (name of columnNames(); track $index) {
+                    <option [ngValue]="$index">{{ name }}</option>
+                  }
+                </select>
+              </div>
+            }
+            @if (dateSample(); as sample) {
+              <div class="field">
+                <label for="import-order">Dates are written with</label>
+                <select id="import-order" [ngModel]="dateOrder()" (ngModelChange)="chosenOrder.set($event)"
+                  aria-describedby="import-order-hint">
+                  @if (dateOrder() === null) {
+                    <option [ngValue]="null">Please choose</option>
+                  }
+                  <option value="DMY">the day first</option>
+                  <option value="MDY">the month first</option>
+                </select>
+                <p id="import-order-hint" class="small" [class.muted]="dateOrder() !== null" [class.field-error]="dateOrder() === null">{{ dateHint(sample) }}</p>
+              </div>
+            }
+            @if (columns().estimate !== undefined) {
+              <div class="field">
+                <label for="import-unit">Numbers in the estimate are</label>
+                <select id="import-unit" [ngModel]="estimateUnit()" (ngModelChange)="chosenUnit.set($event)">
+                  <option value="HOURS">hours</option>
+                  <option value="MINUTES">minutes</option>
+                  <option value="SECONDS">seconds (as in a Jira export)</option>
+                </select>
+              </div>
+            }
+            @if (columns().assignee !== undefined) {
+              <div class="field span-2">
+                <label class="checkbox">
+                  <input type="checkbox" [ngModel]="leaveUnknown()" (ngModelChange)="leaveUnknown.set($event)" />
+                  Leave tasks of people who are not on the team unassigned
+                </label>
+              </div>
+            }
+          </div>
+        }
+
+        @case ('preview') {
+          <p class="import-summary" [class.danger]="wrongRows() > 0">{{ summary() }}</p>
+          @if (wrongRows() > 0) {
+            <label class="checkbox"><input type="checkbox" [ngModel]="onlyWrong()" (ngModelChange)="onlyWrong.set($event)" /> Only the rows with a mistake</label>
+          }
+          @if (shownRows().length > 0) {
+            <div class="table-wrap import-preview" tabindex="0" role="region" aria-label="What the rows become">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th class="num">Row</th><th>Title</th><th>Phase</th><th>Parent task</th><th>Assignee</th><th>Status</th><th>Priority</th>
+                    <th class="num">Estimate</th><th>Dates</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of shownRows(); track row.number) {
+                    <tr>
+                      <td class="num muted">{{ row.number }}</td>
+                      <td>
+                        @if (row.made.milestone) { <span class="diamond" aria-hidden="true">◆</span><span class="sr-only">Milestone: </span> }
+                        {{ row.made.title || '–' }}
+                        @if (row.mistakes.length) {
+                          <ul class="import-mistakes">
+                            @for (mistake of row.mistakes; track $index) {
+                              <li class="danger small">{{ mistake.message }}</li>
+                            }
+                          </ul>
+                        }
+                      </td>
+                      <td>{{ row.made.phase || '–' }}</td>
+                      <td>{{ row.made.parent || '–' }}</td>
+                      <td>{{ row.made.assigneeName || '–' }}</td>
+                      <td class="nowrap">{{ statusLabels[row.made.status] }}</td>
+                      <td>{{ priorityLabels[row.made.priority] }}</td>
+                      <td class="num">{{ formatHours(row.made.estimateHours) }}</td>
+                      <td class="nowrap">{{ formatRange(row.made.startDate, row.made.dueDate) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        }
+      }
+    </div>
+
+    <div class="actions import-actions">
+      @switch (step()) {
+        @case ('source') {
+          <button type="button" (click)="close()">Cancel</button>
+          <button type="button" class="primary" (click)="toColumns()">Next</button>
+        }
+        @case ('columns') {
+          <button type="button" (click)="go('source')">Back</button>
+          <button type="button" class="primary" [disabled]="busy() !== null" (click)="check()">{{ busy() === 'check' ? 'Checking…' : 'Check' }}</button>
+        }
+        @case ('preview') {
+          <button type="button" [disabled]="busy() !== null" (click)="go('columns')">Back</button>
+          @if (wrongRows() > 0) {
+            <button type="button" (click)="go('source')">Edit the rows</button>
+          } @else {
+            <button type="button" class="primary" [disabled]="busy() !== null" (click)="run()">{{ busy() === 'import' ? 'Importing…' : 'Import ' + taskCount(preview().length) }}</button>
+          }
+        }
+      }
+    </div>
+  </div>
+</dialog>
