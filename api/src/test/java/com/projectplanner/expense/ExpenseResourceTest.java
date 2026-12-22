@@ -317,8 +317,8 @@ class ExpenseResourceTest {
         String invoice = invoices + "/" + id;
 
         String csv = owner.as().get(invoice + "/lines.csv").then().statusCode(200).extract().asString();
-        assertThat(csv.split("\r\n")[0]).endsWith("hours,rate,amount,currency,type,date");
-        assertThat(csv.split("\r\n")[2]).endsWith("'=1+1,,,19.99,EUR,expense," + DAY);
+        assertThat(csv.split("\r\n")[0]).endsWith("hours,rate,amount,currency,due,type,date");
+        assertThat(csv.split("\r\n")[2]).endsWith("'=1+1,,,19.99,EUR,,expense," + DAY);
 
         // On a draft an expense is locked, for everybody, and its projects stay.
         Map<String, Object> change = expense(DAY, 1, true, "Changed");

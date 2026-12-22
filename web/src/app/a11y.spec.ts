@@ -26,6 +26,8 @@ const PAGES = [
   '/clients',
   '/team',
   '/reports',
+  '/invoices',
+  '/invoices/71',
   '/notifications',
   '/settings',
 ];
