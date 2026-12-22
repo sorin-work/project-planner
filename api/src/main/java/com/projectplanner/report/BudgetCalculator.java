@@ -8,16 +8,19 @@ import java.util.Collection;
 
 /**
  * Budget burn for a project. All logged time counts against the hours budget;
- * only billable time, at each person's rate, counts against the money budget.
+ * only billable time, at each person's rate, and billable expenses count against
+ * the money budget.
  * The overview, the health status and the budget alerts all take their numbers
  * from here.
  */
 public final class BudgetCalculator {
 
-    public Budget calculate(BigDecimal budgetHours, BigDecimal budgetAmount, Collection<TimeFacts> entries) {
+    /** {@code expenseCents} are the project's billable expenses, in cents. */
+    public Budget calculate(BigDecimal budgetHours, BigDecimal budgetAmount, long expenseCents, Collection<TimeFacts> entries) {
         long totalMinutes = 0;
         long billableMinutes = 0;
-        BigDecimal spent = BigDecimal.ZERO;
+        BigDecimal expenses = BigDecimal.valueOf(expenseCents, 2);
+        BigDecimal spent = expenses;
         for (TimeFacts entry : entries) {
             long minutes = entry.minutes() * entry.count();
             totalMinutes += minutes;
@@ -38,7 +41,8 @@ public final class BudgetCalculator {
                 budgetAmount,
                 Money.round(spent),
                 budgetAmount == null ? null : Money.round(budgetAmount.subtract(spent)),
-                percent(spent, budgetAmount));
+                percent(spent, budgetAmount),
+                expenses);
     }
 
     /** {@code part / whole} as a percentage, or null when there is no budget to compare against. */
@@ -64,6 +68,17 @@ public final class BudgetCalculator {
     public record Budget(BigDecimal budgetHours, BigDecimal loggedHours, BigDecimal billableHours,
                          BigDecimal nonBillableHours, BigDecimal remainingHours, Double hoursBurnPct,
                          BigDecimal budgetAmount, BigDecimal spentAmount, BigDecimal remainingAmount,
-                         Double amountBurnPct) {
+                         Double amountBurnPct, BigDecimal expenseAmount) {
+
+        /** The same budget as if nobody had any expenses: the money burn is that of the time alone. */
+        Budget timeOnly() {
+            if (expenseAmount.signum() == 0) {
+                return this;
+            }
+            BigDecimal spent = spentAmount.subtract(expenseAmount);
+            return new Budget(budgetHours, loggedHours, billableHours, nonBillableHours, remainingHours, hoursBurnPct, budgetAmount,
+                    spent, budgetAmount == null ? null : Money.round(budgetAmount.subtract(spent)), percent(spent, budgetAmount),
+                    BigDecimal.ZERO);
+        }
     }
 }

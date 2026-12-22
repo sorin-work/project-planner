@@ -319,6 +319,14 @@ export class ProjectStore {
     });
   }
 
+  /** A checklist changed: only its counts, since nothing in the plan depends on it. */
+  setChecklistCounts(taskId: number, checklistDone: number, checklistTotal: number): void {
+    const task = this.byId().get(taskId);
+    if (task && (task.checklistDone !== checklistDone || task.checklistTotal !== checklistTotal)) {
+      this.tasks.update((all) => all.map((t) => (t.id === taskId ? { ...t, checklistDone, checklistTotal } : t)));
+    }
+  }
+
   reloadTasks(): void {
     const project = this.requireProject();
     this.tasksApi.list(project.id).subscribe({ next: (tasks) => this.tasks.set(tasks) });

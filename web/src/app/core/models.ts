@@ -12,6 +12,8 @@ export interface ApiError {
   code: string;
   message: string;
   errors?: { field: string; message: string }[];
+  /** Only with two_factor_required: goes with the code to finish signing in. */
+  challenge?: string;
 }
 
 export interface User {
@@ -25,6 +27,24 @@ export interface AuthResponse {
   token: string;
   expiresAt: string;
   user: User;
+}
+
+export interface TwoFactorState {
+  on: boolean;
+  since?: string;
+  recoveryCodesLeft: number;
+}
+
+export interface TwoFactorSetup {
+  /** In base32, for typing it in. */
+  secret: string;
+  /** The otpauth:// address for the QR code. */
+  uri: string;
+}
+
+export interface TwoFactorOn {
+  session: AuthResponse;
+  recoveryCodes: string[];
 }
 
 export interface MembershipSummary {
@@ -307,6 +327,9 @@ export interface Task {
   updatedAt: string;
   predecessors: Dependency[];
   subtaskCount: number;
+  /** How many items of the checklist are ticked, out of checklistTotal. The API always sends both. */
+  checklistDone?: number;
+  checklistTotal?: number;
   loggedHours: number;
 }
 
@@ -357,6 +380,17 @@ export interface ImportResult {
   rows: ImportedRow[];
   /** The phases that do not exist yet and are made. */
   newPhases: string[];
+}
+
+/** One line of a task's checklist. Who ticked it and when are only there while it is done. */
+export interface ChecklistItem {
+  id: number;
+  taskId: number;
+  text: string;
+  done: boolean;
+  doneById?: number;
+  doneByName?: string;
+  doneAt?: string;
 }
 
 export interface TaskChange {
@@ -426,6 +460,8 @@ export interface BudgetView {
   spentAmount?: number;
   remainingAmount?: number;
   amountBurnPct?: number;
+  /** The billable expenses in spentAmount. */
+  expenseAmount?: number;
 }
 
 export interface OverdueTask {
@@ -776,17 +812,19 @@ export interface InvoicePayment {
   createdAt: string;
 }
 
-/** One line of an invoice. Amounts are in cents of the invoice's currency. */
+/** One line of an invoice: time, with minutes and a rate, or an expense, with its day. Amounts are in cents of the invoice's currency. */
 export interface InvoiceLine {
   id: number;
   position: number;
+  kind: 'TIME' | 'EXPENSE';
   projectId?: number;
   projectName: string;
   taskTitle?: string;
   personName?: string;
   description: string;
-  minutes: number;
-  rateCents: number;
+  date?: string;
+  minutes?: number;
+  rateCents?: number;
   amountCents: number;
 }
 
@@ -848,4 +886,31 @@ export interface InvoiceDraftInput {
   groupBy: InvoiceGrouping;
   taxRatePercent: number;
   notes?: string;
+}
+
+export type ExpenseCategory = 'TRAVEL' | 'ACCOMMODATION' | 'MEALS' | 'LICENCES' | 'SOFTWARE' | 'MATERIALS' | 'SUPPLIERS' | 'OTHER';
+
+/** Money spent on a project, in cents of the organisation's currency. */
+export interface Expense {
+  id: number;
+  projectId: number;
+  userId: number;
+  userName: string;
+  date: string;
+  category: ExpenseCategory;
+  description: string;
+  amountCents: number;
+  billable: boolean;
+  /** On an invoice or a draft: it can't be changed or deleted. */
+  invoiced: boolean;
+}
+
+export interface ExpenseInput {
+  date: string;
+  category: ExpenseCategory;
+  description: string;
+  amountCents: number;
+  billable: boolean;
+  /** Whose it is, for owners and managers, when it is added. Left out, it is your own. */
+  userId?: number;
 }

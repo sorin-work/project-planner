@@ -4,6 +4,8 @@ import com.projectplanner.support.Api;
 import com.projectplanner.support.Api.Account;
 import com.projectplanner.support.LargeOrganisation;
 import com.projectplanner.support.LargeOrganisation.Org;
+import com.projectplanner.task.Task;
+import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.specification.RequestSpecification;
 import jakarta.inject.Inject;
@@ -18,6 +20,7 @@ import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.both;
+import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.lessThan;
 
@@ -30,7 +33,7 @@ import static org.hamcrest.Matchers.lessThan;
  * <p>
  * Every signed-in request also sends one statement of its own before the endpoint runs: the
  * session check in {@code CurrentUser.id()}, which reads the account's token version. The
- * bounds below include it, so eleven for the project list is ten of the endpoint's own
+ * bounds below include it, so twelve for the project list is eleven of the endpoint's own
  * plus that one.
  */
 @QuarkusTest
@@ -64,13 +67,13 @@ class QueryCountTest {
     }
 
     @Test
-    void theProjectListIsElevenStatementsForEveryRole() {
+    void theProjectListIsTwelveStatementsForEveryRole() {
         // The roadmap's target was under ten. The projects, the organisation, the clients, the tasks
-        // of all projects, the rates (three), the holidays, the time of all projects and, for the
-        // count of schedule issues, the links of all projects, besides the caller
-        // and the session check.
+        // of all projects, the rates (three), the holidays, the time of all projects, their expenses
+        // (one grouped query, new with item 42) and, for the count of schedule issues, the links of all
+        // projects, besides the caller and the session check.
         for (Account who : java.util.List.of(org.owner(), org.members().getFirst(), org.clientViewer())) {
-            assertThat(statements(who, r -> r.get(orgPath("/projects")))).isLessThanOrEqualTo(11);
+            assertThat(statements(who, r -> r.get(orgPath("/projects")))).isLessThanOrEqualTo(12);
         }
         assertThat(statements(org.owner(), r -> r.get(orgPath("/projects/options")))).isLessThanOrEqualTo(4);
     }
@@ -78,7 +81,24 @@ class QueryCountTest {
     @Test
     void theDashboardDoesNotGrowWithTheProjects() {
         // 24 since the missing timesheets count capacity per week: the time off of last week is one more.
-        assertThat(statements(org.owner(), r -> r.get(orgPath("/dashboard")))).isLessThanOrEqualTo(24);
+        // 25 since the expenses of the active projects count as spent: one grouped query.
+        // 26 with the checklists of the tasks it shows, counted in one query for all of them.
+        assertThat(statements(org.owner(), r -> r.get(orgPath("/dashboard")))).isLessThanOrEqualTo(26);
+    }
+
+    @Test
+    void theTasksOfAProjectAreAsManyStatementsAsOneTask() {
+        // The session check, the project, the membership and the tasks, then for all thousand together the
+        // links, the subtasks, the checklists, the time and the people.
+        QuarkusTransaction.requiringNew().run(() -> Task.getEntityManager().createNativeQuery("""
+                insert into checklist_items (task_id, text, done, position)
+                select t.id, 'Step ' || x, mod(x, 2) = 0, x from tasks t join system_range(1, 3) as r (x) on true
+                where t.project_id = :project and not exists (select 1 from checklist_items i where i.task_id = t.id)""")
+                .setParameter("project", org.bigProjectId()).executeUpdate());
+        String path = "/api/projects/" + org.bigProjectId() + "/tasks";
+        org.owner().as().get(path).then().statusCode(200).body("[0].checklistDone", equalTo(1)).body("[0].checklistTotal", equalTo(3));
+        assertThat(statements(org.owner(), r -> r.get(path))).isLessThanOrEqualTo(9);
+        assertThat(statements(org.owner(), r -> r.get("/api/tasks/" + org.bigProjectTaskId()))).isLessThanOrEqualTo(9);
     }
 
     @Test

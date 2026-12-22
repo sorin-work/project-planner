@@ -9,6 +9,7 @@ import { OrgContext } from '../../core/org-context.service';
 import { Announce } from '../../shared/announce';
 import { formatRange, today } from '../../shared/dates';
 import { PRIORITIES, PRIORITY_LABELS, TASK_STATUSES, TASK_STATUS_LABELS, formatHours } from '../../shared/format';
+import { ChecklistCount } from './checklist-count';
 import { ImportDialog } from './import-dialog';
 import { injectOpenTask } from './open-task';
 import { ProjectStore } from './project.store';
@@ -17,7 +18,7 @@ import { groupTasks } from './task-groups';
 
 @Component({
   selector: 'app-list-tab',
-  imports: [Announce, FormsModule, ImportDialog],
+  imports: [Announce, ChecklistCount, FormsModule, ImportDialog],
   template: `
     <div class="toolbar task-filters">
       <input type="search" class="compact" placeholder="Filter tasks…" aria-label="Filter tasks by text" [value]="filter().text"
@@ -95,6 +96,7 @@ import { groupTasks } from './task-groups';
                   @if (row.task.predecessors.length) {
                     <span class="muted small" title="Waits for other tasks">⛓ {{ row.task.predecessors.length }}</span>
                   }
+                  <app-checklist-count [task]="row.task" />
                 </td>
                 <td>
                   @if (org.isTeam()) {

@@ -34,7 +34,7 @@ import org.jboss.resteasy.reactive.ResponseStatus;
 
 import java.util.List;
 
-/** Invoices from approved, billable time. For owners and managers; client viewers see none. */
+/** Invoices from approved, billable time and billable expenses. For owners and managers; client viewers see none. */
 @Path("/api/orgs/{orgId}/invoices")
 @Authenticated
 @Tag(name = "Invoices")
@@ -64,10 +64,11 @@ public class InvoiceResource {
     @Operation(summary = "Draft an invoice for a client and a period",
             description = "For owners and managers. From the billable time of approved weeks of the client's projects that is on no"
                     + " other invoice, priced entry by entry at the rates of today, one line per project and task, or per project"
-                    + " and person. Projects with a money budget and no hourly rate are fixed price and left out, and leftOut says so."
+                    + " and person. The time of projects with a money budget and no hourly rate, which are fixed price, is left out,"
+                    + " and leftOut says so. Billable expenses of the period get a line each, those of fixed price projects included."
                     + " Amounts are in cents.")
     @Fails(status = 400, code = "invalid_range", when = "the period ends before it starts or is longer than a year")
-    @Fails(status = 409, code = "nothing_to_invoice", when = "there is no approved billable time of the client in the period that is not invoiced")
+    @Fails(status = 409, code = "nothing_to_invoice", when = "there is no approved billable time and no billable expense of the client in the period that is not invoiced")
     public InvoiceResponse draft(@PathParam("orgId") long orgId, @Valid @NotNull DraftRequest request) {
         Membership me = access.manager(orgId);
         Client client = access.clientIn(orgId, request.clientId());
@@ -98,7 +99,7 @@ public class InvoiceResource {
     @Path("/{invoiceId}")
     @Transactional
     @ResponseStatus(204)
-    @Operation(summary = "Delete a draft", description = "For owners and managers. Its time is on no invoice again.")
+    @Operation(summary = "Delete a draft", description = "For owners and managers. Its time and expenses are on no invoice again.")
     @Fails(status = 409, code = "not_draft", when = "the invoice is issued")
     public void delete(@PathParam("orgId") long orgId, @PathParam("invoiceId") long invoiceId) {
         Membership me = access.manager(orgId);
@@ -119,7 +120,7 @@ public class InvoiceResource {
     @DELETE
     @Path("/{invoiceId}/lines/{lineId}")
     @Transactional
-    @Operation(summary = "Take a line off a draft", description = "For owners and managers. Its time is on no invoice again.")
+    @Operation(summary = "Take a line off a draft", description = "For owners and managers. Its time or expense is on no invoice again.")
     @Fails(status = 409, code = "not_draft", when = "the invoice is issued")
     public InvoiceResponse removeLine(@PathParam("orgId") long orgId, @PathParam("invoiceId") long invoiceId,
                                       @PathParam("lineId") long lineId) {
@@ -148,7 +149,7 @@ public class InvoiceResource {
     @ResponseStatus(201)
     @Operation(summary = "Cancel an issued invoice with a credit note",
             description = "For owners and managers. The credit note has the same lines with the amounts negated and the next number,"
-                    + " and the time of the invoice can be invoiced again. What was paid on the invoice is to be paid back: toPayBackCents.")
+                    + " and the time and expenses of the invoice can be invoiced again. What was paid on the invoice is to be paid back: toPayBackCents.")
     @Fails(status = 409, code = "not_issued", when = "the invoice is a draft or a credit note")
     @Fails(status = 409, code = "already_credited", when = "the invoice has a credit note already")
     public InvoiceResponse credit(@PathParam("orgId") long orgId, @PathParam("invoiceId") long invoiceId) {
@@ -196,12 +197,15 @@ public class InvoiceResource {
         Membership me = access.manager(orgId);
         Invoice invoice = invoices.find(me, invoiceId, false);
         CsvWriter csv = new CsvWriter().row("number", "kind", "client", "line", "project", "task", "person", "description",
-                "hours", "rate", "amount", "currency", "due");
+                "hours", "rate", "amount", "currency", "due", "type", "date");
         for (InvoiceLine l : invoices.linesOf(invoice.id)) {
+            // An expense has no hours and no rate: empty, and not a zero that somebody might multiply.
+            boolean time = l.kind == InvoiceLineKind.TIME;
             csv.row(invoice.number == null ? "" : invoice.number, invoice.kind.name().toLowerCase(), invoice.clientName,
                     l.position + 1, l.projectName, l.taskTitle == null ? "" : l.taskTitle, l.personName == null ? "" : l.personName,
-                    l.description, Money.hours(l.minutes), InvoiceMath.amount(l.rateCents), InvoiceMath.amount(l.amountCents),
-                    invoice.currency, invoice.dueOn == null ? "" : invoice.dueOn);
+                    l.description, time ? Money.hours(l.minutes) : "", time ? InvoiceMath.amount(l.rateCents) : "",
+                    InvoiceMath.amount(l.amountCents), invoice.currency, invoice.dueOn == null ? "" : invoice.dueOn,
+                    l.kind.name().toLowerCase(), time ? "" : l.spentOn);
         }
         String name = invoice.number == null ? "invoice-draft-" + invoice.id : "invoice-" + invoice.number;
         return Response.ok(csv.toString()).header("Content-Disposition", "attachment; filename=\"" + name + ".csv\"").build();

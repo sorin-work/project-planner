@@ -11,6 +11,7 @@ public class ApiException extends RuntimeException {
     private final int status;
     private final String code;
     private Duration retryAfter;
+    private String challenge;
 
     public ApiException(int status, String code, String message) {
         super(message);
@@ -34,6 +35,17 @@ public class ApiException extends RuntimeException {
     /** Sends {@code Retry-After} with the answer, in whole seconds, rounded up. */
     public ApiException retryAfter(Duration wait) {
         this.retryAfter = wait;
+        return this;
+    }
+
+    /** What the client has to send with the code from an authenticator app. Null for every other error. */
+    public String challenge() {
+        return challenge;
+    }
+
+    /** Sends {@link ApiError#challenge()} with the answer. */
+    public ApiException challenge(String challenge) {
+        this.challenge = challenge;
         return this;
     }
 

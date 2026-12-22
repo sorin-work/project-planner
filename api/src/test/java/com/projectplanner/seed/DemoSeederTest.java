@@ -135,6 +135,12 @@ class DemoSeederTest {
         assertThat(given().auth().oauth2(token).get("/api/notifications?limit=200").then().extract().jsonPath()
                 .<String>getList("findAll { it.type == 'BUDGET_ALERT' }.message")).isEqualTo(alerts);
 
+        // The Acme app has expenses, three of them billable, and they are in what it has spent.
+        given().auth().oauth2(token).get("/api/projects/" + booking + "/expenses").then().statusCode(200)
+                .body("$", hasSize(4)).body("findAll { it.billable }", hasSize(3));
+        given().auth().oauth2(token).get("/api/projects/" + booking + "/health").then().statusCode(200)
+                .body("budget.expenseAmount", equalTo(407.50f));
+
         // Copies of the two plans, moved to next summer, say the same about their dates as the
         // originals: one task too early for its dependency, and two past the project's end.
         Number bookingCopy = given().auth().oauth2(token).contentType(ContentType.JSON)

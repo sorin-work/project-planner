@@ -374,8 +374,8 @@ class InvoicePaymentTest {
         Shop shop = shop();
         shop.orgTerms(7);
         String[] lines = shop.owner().as().get(shop.path("/" + shop.issued(0) + "/lines.csv")).then().statusCode(200).extract().asString().split("\r\n");
-        assertThat(lines[0]).endsWith(",currency,due");
-        assertThat(lines[1]).endsWith(",EUR," + TODAY.plusDays(7));
+        assertThat(lines[0]).endsWith(",currency,due,type,date");
+        assertThat(lines[1]).endsWith(",EUR," + TODAY.plusDays(7) + ",time,");
     }
 
     @Test

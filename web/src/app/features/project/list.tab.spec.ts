@@ -53,6 +53,16 @@ describe('ListTab filters', () => {
     expect(el().querySelector('[role="status"]')?.textContent?.trim()).toBe('4 tasks');
   });
 
+  it('shows how much of a checklist is ticked, and follows it', async () => {
+    const store = TestBed.inject(ProjectStore);
+    await harness.navigateByUrl('/list');
+    expect(el().querySelector('app-checklist-count')?.textContent?.trim()).toBe('');
+    store.setChecklistCounts(1, 3, 5);
+    await harness.fixture.whenStable();
+    expect(el().querySelector('app-checklist-count')?.textContent).toContain('✓ 3/5');
+    expect(el().querySelector('app-checklist-count .sr-only')?.textContent).toBe('3 of 5 checklist items done');
+  });
+
   it('takes the filter from the address, as after a reload or the back button', async () => {
     await harness.navigateByUrl('/list?q=form&status=DONE');
 
