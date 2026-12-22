@@ -24,6 +24,9 @@ import com.projectplanner.schedule.WorkCalendar;
 import com.projectplanner.task.Priority;
 import com.projectplanner.task.Task;
 import com.projectplanner.task.TaskDependency;
+import com.projectplanner.task.TaskImportDtos.ImportRequest;
+import com.projectplanner.task.TaskImportDtos.ImportRow;
+import com.projectplanner.task.TaskImporter;
 import com.projectplanner.task.TaskStatus;
 import com.projectplanner.time.TimeEntry;
 import com.projectplanner.time.Timesheet;
@@ -67,6 +70,7 @@ public class DemoSeeder {
     private final ActivityLog activity;
     private final Notifier notifier;
     private final BudgetAlerts budgetAlerts;
+    private final TaskImporter importer;
     private final Clock clock;
 
     private final Random random = new Random(20251110L);
@@ -78,7 +82,8 @@ public class DemoSeeder {
     private Instant now;
 
     public DemoSeeder(@ConfigProperty(name = "planner.seed-demo") boolean enabled, PasswordHasher hasher,
-                      ActivityLog activity, Notifier notifier, BudgetAlerts budgetAlerts, Clock clock) {
+                      ActivityLog activity, Notifier notifier, BudgetAlerts budgetAlerts, TaskImporter importer, Clock clock) {
+        this.importer = importer;
         this.enabled = enabled;
         this.hasher = hasher;
         this.activity = activity;
@@ -113,6 +118,7 @@ public class DemoSeeder {
         createBaseline();
         createTimesheets();
         createConversation();
+        importTeamDay();
         // Whatever else the seeding notified people of (budget alerts, timesheets) is made up too.
         Notification.update("emailedAt = createdAt where organisationId = ?1 and emailedAt is null", org.id);
         LOG.infof("Seeded demo data in %d ms (%d tasks, %d time entries)", System.currentTimeMillis() - started,
@@ -894,6 +900,25 @@ public class DemoSeeder {
         activity.record(org.id, acme.id, booking.id, samir.id, "task.status", "Moved Booking and payments to in progress");
         activity.record(org.id, acme.id, auth.id, maya, "comment.added", "Maya Collins commented on Accounts and sign-in");
         activity.record(org.id, null, null, maya, "timesheet.approved", "Approved timesheets for the week of " + WorkCalendar.weekStart(today).minusWeeks(2));
+    }
+
+    /**
+     * A short list that came out of a spreadsheet, so that the activity and the inboxes show what
+     * an import looks like. Without estimates, so nobody's workload moves. It goes the way of a
+     * real import, which also runs its SQL on PostgreSQL wherever the demo data is seeded.
+     */
+    private void importTeamDay() {
+        LocalDate day = CAL.addWorkingDays(today, 25);
+        List<ImportRow> rows = List.of(
+                teamDay("Team day in the mountains", null, "priya@example.com", day),
+                teamDay("Book the hut", "Team day in the mountains", "Tom Becker", CAL.addWorkingDays(day, -15)),
+                teamDay("Pick two hiking routes", "Team day in the mountains", "Tom Becker", CAL.addWorkingDays(day, -5)),
+                teamDay("Ask who eats what", "Team day in the mountains", null, null));
+        importer.run(Membership.find(org.id, users.get("maya").id).orElseThrow(), project("INT-OPS"), new ImportRequest(rows, false, false));
+    }
+
+    private static ImportRow teamDay(String title, String parent, String assignee, LocalDate due) {
+        return new ImportRow(title, null, parent == null ? "Team day" : null, parent, assignee, null, Priority.LOW, null, null, due, false);
     }
 
     private Task task(String projectCode, String title) {
