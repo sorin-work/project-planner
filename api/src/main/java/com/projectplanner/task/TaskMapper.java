@@ -1,6 +1,8 @@
 package com.projectplanner.task;
 
 import com.projectplanner.auth.User;
+import com.projectplanner.label.LabelDtos.TaskLabelResponse;
+import com.projectplanner.label.TaskLabels;
 import com.projectplanner.task.TaskDtos.DependencyResponse;
 import com.projectplanner.task.TaskDtos.TaskResponse;
 import com.projectplanner.time.TimeEntry;
@@ -18,6 +20,12 @@ import java.util.stream.Collectors;
 /** Builds task responses in bulk so a project's task list costs a handful of queries. */
 @ApplicationScoped
 public class TaskMapper {
+
+    private final TaskLabels taskLabels;
+
+    public TaskMapper(TaskLabels taskLabels) {
+        this.taskLabels = taskLabels;
+    }
 
     public List<TaskResponse> toResponses(Collection<Task> tasks) {
         if (tasks.isEmpty()) {
@@ -45,12 +53,15 @@ public class TaskMapper {
             User.<User>list("id in ?1", assigneeIds).forEach(u -> names.put(u.id, u.name));
         }
 
+        Map<Long, List<TaskLabelResponse>> labels = taskLabels.of(ids);
+
         return tasks.stream().map(t -> new TaskResponse(t.id, t.projectId, t.phaseId, t.parentId, t.title,
                 t.description, t.status, t.priority, t.estimateHours, t.startDate, t.dueDate, t.assigneeId,
                 t.assigneeId == null ? null : names.get(t.assigneeId), t.milestone, t.position,
                 t.completedAt, t.createdAt, t.updatedAt,
                 predecessors.getOrDefault(t.id, List.of()), subtasks.getOrDefault(t.id, 0),
-                Math.round(minutes.getOrDefault(t.id, 0L) / 60.0 * 100) / 100.0)).toList();
+                Math.round(minutes.getOrDefault(t.id, 0L) / 60.0 * 100) / 100.0,
+                labels.getOrDefault(t.id, List.of()))).toList();
     }
 
     public TaskResponse toResponse(Task task) {

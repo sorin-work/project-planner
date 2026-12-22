@@ -78,7 +78,27 @@ class QueryCountTest {
     @Test
     void theDashboardDoesNotGrowWithTheProjects() {
         // 24 since the missing timesheets count capacity per week: the time off of last week is one more.
-        assertThat(statements(org.owner(), r -> r.get(orgPath("/dashboard")))).isLessThanOrEqualTo(24);
+        // 25 with the labels of the tasks it lists.
+        assertThat(statements(org.owner(), r -> r.get(orgPath("/dashboard")))).isLessThanOrEqualTo(25);
+    }
+
+    @Test
+    void theLabelsOfAllTasksOfAProjectAreOneStatement() {
+        // The session check, the project, the membership, the tasks, their links, subtasks, time,
+        // assignees and labels: the same for a thousand tasks as for three with a label each.
+        long large = statements(org.owner(), r -> r.get("/api/projects/" + org.bigProjectId() + "/tasks"));
+        assertThat(large).isLessThanOrEqualTo(9);
+
+        Account owner = Api.signup("Lou Label");
+        long projectId = Api.createProject(owner, "LABELQ");
+        for (String name : java.util.List.of("One", "Two", "Three")) {
+            Number label = owner.as().body(Map.of("name", name, "color", "BLUE")).post("/api/orgs/" + owner.orgId() + "/labels")
+                    .then().statusCode(201).extract().path("id");
+            Api.createTask(owner, projectId, Map.of("title", name, "assigneeId", owner.userId(), "labelIds", java.util.List.of(label)));
+        }
+        assertThat(statements(owner, r -> r.get("/api/projects/" + projectId + "/tasks"))).isEqualTo(large);
+        // Labels, with the number of tasks of each, in one query more than the labels.
+        assertThat(statements(owner, r -> r.get("/api/orgs/" + owner.orgId() + "/labels"))).isLessThanOrEqualTo(4);
     }
 
     @Test

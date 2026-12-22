@@ -9,6 +9,9 @@ import com.projectplanner.baseline.BaselineTask;
 import com.projectplanner.calendar.TimeOff;
 import com.projectplanner.client.Client;
 import com.projectplanner.comment.Comment;
+import com.projectplanner.label.Label;
+import com.projectplanner.label.LabelColor;
+import com.projectplanner.label.TaskLabel;
 import com.projectplanner.notification.Notification;
 import com.projectplanner.notification.NotificationType;
 import com.projectplanner.notification.Notifier;
@@ -110,6 +113,7 @@ public class DemoSeeder {
         calibrateBudgets();
         settleBudgetAlerts();
         createLooseEnds();
+        createLabels();
         createBaseline();
         createTimesheets();
         createConversation();
@@ -684,6 +688,42 @@ public class DemoSeeder {
         looseEnd(globex, "Send change request for the extra lab integration", CAL.addWorkingDays(today, -3), 3, Priority.HIGH);
         looseEnd(ops, "Prepare quarterly review for the team", CAL.addWorkingDays(today, 2), 4, Priority.MEDIUM);
         looseEnd(acme, "Agree beta test group with Ruth", CAL.addWorkingDays(today, 4), 2, Priority.MEDIUM);
+    }
+
+    /** A few labels that mean the same in every project, on tasks the visitor is likely to open. */
+    private void createLabels() {
+        Label waiting = label("Waiting for the client", LabelColor.ORANGE);
+        Label security = label("Security", LabelColor.RED);
+        Label copy = label("Copy", LabelColor.BLUE);
+        Label mobile = label("Mobile", LabelColor.TEAL);
+        put("ACME-APP", "Accounts and sign-in", security, mobile);
+        put("ACME-APP", "Booking and payments", waiting, security);
+        put("ACME-APP", "Offline trail maps", mobile);
+        put("ACME-APP", "Push notifications", copy, mobile);
+        put("ACME-APP", "Agree beta test group with Ruth", waiting);
+        put("GLX-PORTAL", "Email and SMS reminders", copy);
+        put("GLX-PORTAL", "Penetration test fixes", security);
+        put("GLX-PORTAL", "Pilot with two clinics", waiting);
+        put("ACME-MKT", "Copywriting", copy);
+        // The client viewer sees it on their own project.
+        put("NW-BRAND", "Customer interviews", waiting);
+    }
+
+    private Label label(String name, LabelColor color) {
+        Label label = new Label();
+        label.organisationId = org.id;
+        label.setName(name);
+        label.color = color;
+        label.createdAt = now.minusSeconds(300L * 86400);
+        label.persist();
+        return label;
+    }
+
+    private void put(String projectCode, String title, Label... labels) {
+        Task task = Task.<Task>find("projectId = ?1 and title = ?2", project(projectCode).id, title).firstResult();
+        for (Label label : labels) {
+            TaskLabel.of(task.id, label.id).persist();
+        }
     }
 
     /**

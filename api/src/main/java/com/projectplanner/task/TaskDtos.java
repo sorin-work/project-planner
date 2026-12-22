@@ -2,6 +2,7 @@ package com.projectplanner.task;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.projectplanner.common.ApiDocs;
+import com.projectplanner.label.LabelDtos.TaskLabelResponse;
 import com.projectplanner.schedule.DependencyType;
 import com.projectplanner.schedule.ScheduleCheck;
 import jakarta.validation.constraints.DecimalMax;
@@ -20,6 +21,9 @@ import java.util.List;
 
 public final class TaskDtos {
 
+    /** The most labels one task can have. */
+    public static final int MAX_LABELS = 20;
+
     private TaskDtos() {
     }
 
@@ -34,7 +38,8 @@ public final class TaskDtos {
             LocalDate startDate,
             LocalDate dueDate,
             Long assigneeId,
-            boolean milestone) {
+            boolean milestone,
+            @Schema(description = "Labels of the organisation.") @Size(max = MAX_LABELS) List<@NotNull Long> labelIds) {
     }
 
     /**
@@ -56,7 +61,9 @@ public final class TaskDtos {
             Long assigneeId,
             @Schema(description = ApiDocs.CLEARS) boolean clearAssignee,
             Boolean milestone,
-            @Schema(description = "The place in its board column, counted from 0.") @Min(0) Integer position) {
+            @Schema(description = "The place in its board column, counted from 0.") @Min(0) Integer position,
+            @Schema(description = "All the labels the task has from now on. An empty list takes them all off, and leaving the field out keeps them.")
+            @Size(max = MAX_LABELS) List<@NotNull Long> labelIds) {
     }
 
     /** Moves a task by working days (negative is earlier), keeping its length in working days. Used by timeline drags. */
@@ -90,7 +97,9 @@ public final class TaskDtos {
                                TaskStatus status, Priority priority, BigDecimal estimateHours, LocalDate startDate,
                                LocalDate dueDate, Long assigneeId, String assigneeName, boolean milestone, int position,
                                Instant completedAt, Instant createdAt, Instant updatedAt,
-                               List<DependencyResponse> predecessors, int subtaskCount, double loggedHours) {
+                               List<DependencyResponse> predecessors, int subtaskCount, double loggedHours,
+                               @Schema(description = "By name. Left out when the task has none.")
+                               @JsonInclude(JsonInclude.Include.NON_EMPTY) List<TaskLabelResponse> labels) {
     }
 
     public record DependencyResponse(long id, long predecessorId, long successorId, int lagDays, DependencyType type) {
