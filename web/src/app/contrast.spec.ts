@@ -1,5 +1,6 @@
 import { Rgba, Rule, Theme, over, parseRules, ratio, resolve, tokens } from '../testing/contrast';
 import { AVATAR_COLORS } from './shared/avatar';
+import { LABEL_COLORS } from './shared/label-chips';
 
 /**
  * Text against its background, for every rule of the stylesheet that sets a text colour,
@@ -171,6 +172,20 @@ describe('colour contrast from the stylesheet', () => {
     const low = AVATAR_COLORS.filter((c) => ratio([255, 255, 255, 1], resolve(c, {})!) < 4.5);
     expect(low).toEqual([]);
   });
+
+  for (const theme of THEMES) {
+    it(`keeps the name on a label of every colour at 4.5:1 in the ${theme} theme`, () => {
+      const vars = tokens(RULES, theme);
+      const measured = LABEL_COLORS.map(({ color }) => {
+        const rule = RULES.find((r) => r.selector === `.label-${color.toLowerCase()}`)!;
+        const back = resolve(rule.props['background'], vars)!;
+        // The tint is mixed into the surface, so it is the same on a card, in a column and in a row.
+        return { color, opaque: back[3] === 1, ratio: ratio(resolve(rule.props['color'], vars)!, back) };
+      });
+      expect(measured).toHaveLength(8);
+      expect(measured.filter((m) => !m.opaque || m.ratio < 4.5)).toEqual([]);
+    });
+  }
 
   for (const theme of THEMES) {
     it(`keeps the focus ring at 3:1 on every background in the ${theme} theme`, () => {

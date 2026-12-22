@@ -49,6 +49,11 @@ export const routes: Routes = [
         title: 'Project', loadComponent: () => import('./features/project/project.page').then((m) => m.ProjectPage),
         loadChildren: () => import('./features/project/project.routes').then((m) => m.projectRoutes),
       },
+      // Not called "Timeline": that is the tab of one project.
+      {
+        path: 'timeline',
+        title: 'Portfolio timeline', loadComponent: () => import('./features/portfolio/portfolio.page').then((m) => m.PortfolioPage),
+      },
       { path: 'time', title: 'Timesheet', loadComponent: () => import('./features/time/timesheet.page').then((m) => m.TimesheetPage) },
       { path: 'invoices', title: 'Invoices', loadComponent: () => import('./features/invoices/invoices.page').then((m) => m.InvoicesPage) },
       {

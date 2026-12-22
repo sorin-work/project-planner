@@ -72,6 +72,29 @@ describe('InvitePage', () => {
     expect(navigate).toHaveBeenCalledWith('/');
   });
 
+  it('asks for the code between signing in and accepting', async () => {
+    const { fixture, el } = await render({ ...link, hasAccount: true });
+    type(el, '#password', 'correct-horse');
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    http.expectOne('/api/auth/login').flush(
+      { status: 401, code: 'two_factor_required', message: 'Enter the code', challenge: 'c' },
+      { status: 401, statusText: 'Unauthorized' },
+    );
+    await fixture.whenStable();
+    http.expectNone('/api/invitations/accept');
+    type(el, '#code', '123456');
+    await fixture.whenStable();
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    http.expectOne('/api/auth/two-factor').flush(session('nina@example.com'));
+    http.expectOne('/api/me').flush({ user: session('nina@example.com').user, organisations: [] });
+    http.expectOne('/api/invitations/accept').flush(
+      { status: 400, code: 'invalid_link', message: 'This invitation has expired' }, { status: 400, statusText: 'Bad Request' });
+    await fixture.whenStable();
+    // Signed in all the same, and the page knows as whom.
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('This invitation has expired');
+    expect(el.textContent).not.toContain('You are signed in as');
+  });
+
   it('shows why a link does not work', async () => {
     TestBed.configureTestingModule({
       imports: [InvitePage],

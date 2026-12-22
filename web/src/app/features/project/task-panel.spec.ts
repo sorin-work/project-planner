@@ -49,6 +49,7 @@ describe('TaskPanel schedule issues', () => {
     await fixture.whenStable();
     http.expectOne('/api/tasks/2/comments').flush([]);
     http.expectOne('/api/tasks/2/attachments').flush([]);
+    http.expectOne('/api/tasks/2/checklist').flush([]);
     await fixture.whenStable();
     return { fixture, store, el: fixture.nativeElement as HTMLElement };
   }

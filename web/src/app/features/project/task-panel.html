@@ -60,6 +60,9 @@
         }
       </select>
 
+      <span class="label">Labels</span>
+      <app-task-labels [taskId]="t.id" />
+
       @if (!t.milestone) {
         <label for="tp-start">Start</label>
         <input id="tp-start" type="date" [disabled]="!canEdit()" [value]="t.startDate ?? ''" (change)="setStart($any($event.target).value)" />
@@ -98,6 +101,8 @@
     <label for="tp-description" class="block-label">Description</label>
     <textarea id="tp-description" rows="4" [disabled]="!canEdit()" [value]="t.description ?? ''"
       (change)="setDescription($any($event.target).value)"></textarea>
+
+    <app-task-checklist [taskId]="t.id" />
 
     @if (!t.parentId && !t.milestone) {
       <section class="panel-section">

@@ -4,6 +4,7 @@ import com.projectplanner.activity.ActivityLog;
 import com.projectplanner.attachment.AttachmentService;
 import com.projectplanner.calendar.OrgCalendars;
 import com.projectplanner.common.ApiException;
+import com.projectplanner.label.Label;
 import com.projectplanner.org.Membership;
 import com.projectplanner.org.Organisation;
 import com.projectplanner.project.ProjectDtos.DuplicateDefaults;
@@ -15,6 +16,7 @@ import com.projectplanner.schedule.WorkCalendar;
 import com.projectplanner.task.TaskDependency;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.hibernate.Session;
 
 import java.sql.PreparedStatement;
@@ -30,12 +32,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Copies the plan of a project into a new one: phases, tasks with their subtasks,
- * milestones and the links between them, moved to a new start. What happened in
+ * milestones, their checklists and labels and the links between them, moved to a new start. What happened in
  * the source stays there: logged time, comments, notifications, activity and who
- * finished what. Every copied task starts again as to do.
+ * finished what. Every copied task starts again as to do, with nothing ticked.
  *
  * <p>The caller holds the transaction, so a copy is there as a whole or not at all.
  *
@@ -127,7 +130,9 @@ public class ProjectDuplicator {
         OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         Map<Long, Long> newPhase = copyPhases(phases, copy.id, shift);
         Map<Long, Long> newTask = copyTasks(tasks, copy.id, newPhase, shift, team, now);
+        copyChecklists(newTask);
         int links = copyDependencies(dependencies, newTask, now);
+        copyLabels(source, newTask);
         // Files only when asked for: they take room, and a template rarely wants the old project's papers.
         AttachmentService.CopiedFiles files = request.copyAttachments() ? attachments.copy(copy.organisationId, newTask) : null;
 
@@ -228,6 +233,20 @@ public class ProjectDuplicator {
         return newIds;
     }
 
+    /**
+     * The checklists, with every item open again: a list worth ticking off is part of what makes
+     * a template. The positions only have to keep their order, so they are taken as they are.
+     */
+    private void copyChecklists(Map<Long, Long> newTask) {
+        List<String> rows = new ArrayList<>();
+        newTask.forEach((source, copy) -> rows.add(row(source, copy)));
+        insert("""
+                insert into checklist_items (task_id, text, done, position)
+                select m.task_id, s.text, false, s.position
+                from checklist_items s join (values %s) as m (source_id, task_id) on m.source_id = s.task_id
+                """, rows);
+    }
+
     /** The links between copied tasks, with their type and lag. Returns how many there were. */
     private int copyDependencies(List<TaskDependency> dependencies, Map<Long, Long> newTask, OffsetDateTime now) {
         List<String> rows = new ArrayList<>();
@@ -246,6 +265,29 @@ public class ProjectDuplicator {
                 from (values %s) as m (predecessor_id, successor_id, lag_days, type_index)
                 """, rows, now);
         return rows.size();
+    }
+
+    /**
+     * The copies carry the labels of the tasks they were made from: a label belongs to the
+     * organisation, so it is the same one. The labels are locked against being deleted until the
+     * copy is committed, since a row for one that is gone would fail on the foreign key.
+     */
+    private void copyLabels(Project source, Map<Long, Long> newTask) {
+        List<Label> used = Label.<Label>find("organisationId = ?1 and id in (select l.labelId from TaskLabel l, Task t "
+                + "where t.id = l.taskId and t.projectId = ?2) order by id", source.organisationId, source.id)
+                .withLock(LockModeType.PESSIMISTIC_READ).list();
+        if (used.isEmpty()) {
+            return;
+        }
+        List<String> rows = new ArrayList<>();
+        newTask.forEach((from, to) -> rows.add(row(from, to)));
+        // Only the labels that are locked: another one may have been put on a task since.
+        String locked = used.stream().map(l -> String.valueOf(l.id)).collect(Collectors.joining(", "));
+        insert("""
+                insert into task_labels (task_id, label_id)
+                select m.new_id, s.label_id
+                from task_labels s join (values %s) as m (source_id, new_id) on m.source_id = s.task_id
+                where s.label_id in (""" + locked + ")", rows);
     }
 
     /** What the copy needs of a task. The texts are left in the database and copied there. */

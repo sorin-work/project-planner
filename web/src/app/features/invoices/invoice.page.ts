@@ -95,9 +95,10 @@ import { formatCents, invoiceActions, invoiceHours, invoiceTitle } from './invoi
                   } @else {
                     {{ l.description }}
                   }
+                  @if (l.kind === 'EXPENSE') { <span class="muted small nowrap"> (expense, {{ formatDate(l.date, '') }})</span> }
                 </td>
-                <td class="num">{{ hours(l.minutes) }}</td>
-                <td class="num">{{ money(l.rateCents, i.currency) }}</td>
+                <td class="num">{{ l.minutes === undefined ? '' : hours(l.minutes) }}</td>
+                <td class="num">{{ l.rateCents === undefined ? '' : money(l.rateCents, i.currency) }}</td>
                 <td class="num">{{ money(l.amountCents, i.currency) }}</td>
                 @if (actions().edit) {
                   <td class="no-print"><button type="button" class="small" (click)="removeLine(l)"
@@ -173,10 +174,10 @@ import { formatCents, invoiceActions, invoiceHours, invoiceTitle } from './invoi
               <textarea id="d-notes" name="notes" rows="3" maxlength="2000" [(ngModel)]="notes"></textarea></div>
             <div class="actions span-2"><button type="submit" [disabled]="busy()">Save</button></div>
           </form>
-          <p class="muted small">Each line is its hours at its rate, rounded once to the cent. The time report rounds every
+          <p class="muted small">A line of time is its hours at its rate, rounded once to the cent. The time report rounds every
             entry, so an invoice can differ from it by a cent or so per line.</p>
           <p class="muted small">Issuing gives the invoice the next number. After that it never changes: a mistake is corrected
-            with a credit note, and the time can then be invoiced again.</p>
+            with a credit note, and the time and expenses can then be invoiced again.</p>
         </section>
       }
     }
@@ -316,7 +317,7 @@ export class InvoicePage {
 
   remove(): void {
     const i = this.invoice();
-    if (!i || !confirm('Delete this draft? Its time can be invoiced again.')) {
+    if (!i || !confirm('Delete this draft? Its time and expenses can be invoiced again.')) {
       return;
     }
     this.api.delete(this.org.id(), i.id).subscribe({

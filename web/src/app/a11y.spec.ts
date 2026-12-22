@@ -17,8 +17,11 @@ const PAGES = [
   '/projects/7/list?task=2',
   '/projects/7/board',
   '/projects/7/timeline',
+  '/projects/7/expenses',
   '/projects/7/activity',
   '/projects/7/settings',
+  '/timeline',
+  '/timeline?status=ALL&group=lead&zoom=quarter',
   '/time',
   '/approvals',
   '/workload',
@@ -95,6 +98,36 @@ describe('accessibility of the states that open, fail and change', () => {
     await expectNoAxeViolations(el);
   }, 20_000);
 
+  it('finds nothing wrong with the lists of labels open and a label being edited', async () => {
+    const { harness, missed } = await render('/projects/7/list?task=1');
+    let el = harness.fixture.nativeElement as HTMLElement;
+    for (const details of el.querySelectorAll<HTMLDetailsElement>('.label-picker')) {
+      details.open = true;
+    }
+    await later();
+    await harness.fixture.whenStable();
+    expect(el.querySelectorAll('.label-picker[open] input')).toHaveLength(8);
+    await expectNoAxeViolations(el);
+
+    await harness.navigateByUrl('/settings');
+    await harness.fixture.whenStable();
+    el = harness.fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('button[aria-label="Edit Bug"]')!.click();
+    await harness.fixture.whenStable();
+    expect(el.querySelector('.label-edit')).not.toBeNull();
+    expect(missed).toEqual([]);
+    await expectNoAxeViolations(el);
+  }, 20_000);
+
+  it('finds nothing wrong with several tasks ticked in the list', async () => {
+    const { harness } = await render('/projects/7/list');
+    const el = harness.fixture.nativeElement as HTMLElement;
+    el.querySelectorAll<HTMLInputElement>('.task-pick').forEach((box) => box.click());
+    await harness.fixture.whenStable();
+    expect(el.querySelector('.bulk-bar form')).not.toBeNull();
+    await expectNoAxeViolations(el);
+  }, 20_000);
+
   it('finds nothing wrong where a page could not be loaded', async () => {
     const failed: FakeRoute = { path: /^\/orgs\/3\/projects$/, error: { status: 503, code: 'unavailable', message: 'The server is busy.' } };
     const { harness } = await render('/projects', true, [], [failed]);
@@ -106,7 +139,7 @@ describe('accessibility of the states that open, fail and change', () => {
   }, 20_000);
 
   for (const role of ['MEMBER', 'CLIENT'] as const) {
-    for (const url of ['/', '/projects/7/timeline', '/projects/7/list?task=2', '/projects/7/board']) {
+    for (const url of ['/', '/timeline', '/projects/7/timeline', '/projects/7/list?task=2', '/projects/7/board']) {
       it(`finds nothing wrong on ${url} for a ${role.toLowerCase()}`, async () => {
         const { harness } = await render(url, true, [], [as(role)]);
         await expectNoAxeViolations(harness.fixture.nativeElement as HTMLElement);

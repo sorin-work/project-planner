@@ -26,7 +26,8 @@ public final class Rescheduler {
     /**
      * @param tasks   current dates of every task in the project (with the moved task's new dates)
      * @param links   all dependencies in the project
-     * @param changed ids of the tasks that were just moved
+     * @param changed ids of the tasks that were just moved. They stay where they were put, also when
+     *                one of them is downstream of another: only what is not among them is pushed
      * @return the tasks that had to move, with their new dates, in the order they were moved
      */
     public Map<Long, ScheduledTask> propagate(Collection<ScheduledTask> tasks, Collection<Link> links, Set<Long> changed) {
@@ -53,9 +54,11 @@ public final class Rescheduler {
         Set<Long> affected = new HashSet<>();
         for (long id : changed) {
             affected.addAll(graph.reachable(id));
-            if (includeChanged) {
-                affected.add(id);
-            }
+        }
+        if (includeChanged) {
+            affected.addAll(changed);
+        } else {
+            affected.removeAll(changed);
         }
 
         Map<Long, ScheduledTask> moved = new LinkedHashMap<>();

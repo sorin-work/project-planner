@@ -9,14 +9,24 @@ import com.projectplanner.baseline.Baseline;
 import com.projectplanner.baseline.BaselinePhase;
 import com.projectplanner.baseline.BaselineTask;
 import com.projectplanner.calendar.TimeOff;
+import com.projectplanner.chat.ChatAddresses;
+import com.projectplanner.chat.ChatChannel;
+import com.projectplanner.chat.ChatEvent;
+import com.projectplanner.chat.ChatKind;
+import com.projectplanner.checklist.ChecklistItem;
 import com.projectplanner.client.Client;
 import com.projectplanner.comment.Comment;
+import com.projectplanner.expense.Expense;
+import com.projectplanner.expense.ExpenseCategory;
 import com.projectplanner.invoice.Invoice;
 import com.projectplanner.invoice.InvoiceDtos.DraftRequest;
 import com.projectplanner.invoice.InvoiceDtos.PaymentRequest;
 import com.projectplanner.invoice.InvoicePayments;
 import com.projectplanner.invoice.InvoiceService;
 import com.projectplanner.invoice.PaymentRule;
+import com.projectplanner.label.Label;
+import com.projectplanner.label.LabelColor;
+import com.projectplanner.label.TaskLabel;
 import com.projectplanner.mail.LinkToken;
 import com.projectplanner.notification.Notification;
 import com.projectplanner.notification.NotificationType;
@@ -45,11 +55,13 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
 import java.math.BigDecimal;
+import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -78,6 +90,7 @@ public class DemoSeeder {
     private final BudgetAlerts budgetAlerts;
     private final InvoiceService invoices;
     private final InvoicePayments payments;
+    private final ChatAddresses chatAddresses;
     private final Clock clock;
 
     private final Random random = new Random(20251110L);
@@ -90,7 +103,7 @@ public class DemoSeeder {
 
     public DemoSeeder(@ConfigProperty(name = "planner.seed-demo") boolean enabled, PasswordHasher hasher,
                       ActivityLog activity, Notifier notifier, BudgetAlerts budgetAlerts,
-                      InvoiceService invoices, InvoicePayments payments, Clock clock) {
+                      InvoiceService invoices, InvoicePayments payments, ChatAddresses chatAddresses, Clock clock) {
         this.enabled = enabled;
         this.hasher = hasher;
         this.activity = activity;
@@ -98,6 +111,7 @@ public class DemoSeeder {
         this.budgetAlerts = budgetAlerts;
         this.invoices = invoices;
         this.payments = payments;
+        this.chatAddresses = chatAddresses;
         this.clock = clock;
     }
 
@@ -123,12 +137,16 @@ public class DemoSeeder {
         createProjects();
         logTime();
         calibrateBudgets();
+        createExpenses();
         settleBudgetAlerts();
         createLooseEnds();
+        createLabels();
         createBaseline();
         createTimesheets();
         createInvoices();
         createConversation();
+        createChatChannel();
+        createChecklists();
         // Whatever else the seeding notified people of (budget alerts, timesheets) is made up too.
         Notification.update("emailedAt = createdAt where organisationId = ?1 and emailedAt is null", org.id);
         LOG.infof("Seeded demo data in %d ms (%d tasks, %d time entries)", System.currentTimeMillis() - started,
@@ -696,6 +714,35 @@ public class DemoSeeder {
     }
 
     /**
+     * A few expenses on two client projects that are well inside their budgets, where they move the
+     * money burn by a percent or so, and one on an internal project, which nobody is billed for.
+     */
+    private void createExpenses() {
+        Project acme = project("ACME-APP");
+        Project brand = project("NW-BRAND");
+        expense(acme, "tom", -70, ExpenseCategory.LICENCES, "Stock photos of the trails", 24000, true);
+        expense(acme, "priya", -34, ExpenseCategory.TRAVEL, "Train to the workshop with Acme", 11850, true);
+        expense(acme, "samir", -12, ExpenseCategory.SOFTWARE, "Map tiles for testing, one month", 4900, true);
+        expense(acme, "samir", -9, ExpenseCategory.MATERIALS, "Used phone to test on", 18900, false);
+        expense(brand, "tom", -40, ExpenseCategory.LICENCES, "Fonts for the brand book", 32000, true);
+        expense(project("INT-DS"), "lena", -20, ExpenseCategory.LICENCES, "Icon set licence", 7900, false);
+    }
+
+    private void expense(Project project, String who, int days, ExpenseCategory category, String description, long cents, boolean billable) {
+        Expense expense = new Expense();
+        expense.organisationId = org.id;
+        expense.projectId = project.id;
+        expense.userId = users.get(who).id;
+        expense.spentOn = CAL.onOrAfter(today.plusDays(days));
+        expense.category = category;
+        expense.description = description;
+        expense.amountCents = cents;
+        expense.billable = billable;
+        expense.createdAt = now.plusSeconds(days * 86400L);
+        expense.persist();
+    }
+
+    /**
      * The projects arrive with a year of time on them. Their alert levels start where their
      * burn is, so that the next hour logged does not announce something that happened months
      * ago. Only the patient portal, which is over its budget, has told the managers, two days ago.
@@ -720,6 +767,42 @@ public class DemoSeeder {
         looseEnd(globex, "Send change request for the extra lab integration", CAL.addWorkingDays(today, -3), 3, Priority.HIGH);
         looseEnd(ops, "Prepare quarterly review for the team", CAL.addWorkingDays(today, 2), 4, Priority.MEDIUM);
         looseEnd(acme, "Agree beta test group with Ruth", CAL.addWorkingDays(today, 4), 2, Priority.MEDIUM);
+    }
+
+    /** A few labels that mean the same in every project, on tasks the visitor is likely to open. */
+    private void createLabels() {
+        Label waiting = label("Waiting for the client", LabelColor.ORANGE);
+        Label security = label("Security", LabelColor.RED);
+        Label copy = label("Copy", LabelColor.BLUE);
+        Label mobile = label("Mobile", LabelColor.TEAL);
+        put("ACME-APP", "Accounts and sign-in", security, mobile);
+        put("ACME-APP", "Booking and payments", waiting, security);
+        put("ACME-APP", "Offline trail maps", mobile);
+        put("ACME-APP", "Push notifications", copy, mobile);
+        put("ACME-APP", "Agree beta test group with Ruth", waiting);
+        put("GLX-PORTAL", "Email and SMS reminders", copy);
+        put("GLX-PORTAL", "Penetration test fixes", security);
+        put("GLX-PORTAL", "Pilot with two clinics", waiting);
+        put("ACME-MKT", "Copywriting", copy);
+        // The client viewer sees it on their own project.
+        put("NW-BRAND", "Customer interviews", waiting);
+    }
+
+    private Label label(String name, LabelColor color) {
+        Label label = new Label();
+        label.organisationId = org.id;
+        label.setName(name);
+        label.color = color;
+        label.createdAt = now.minusSeconds(300L * 86400);
+        label.persist();
+        return label;
+    }
+
+    private void put(String projectCode, String title, Label... labels) {
+        Task task = Task.<Task>find("projectId = ?1 and title = ?2", project(projectCode).id, title).firstResult();
+        for (Label label : labels) {
+            TaskLabel.of(task.id, label.id).persist();
+        }
     }
 
     /**
@@ -966,6 +1049,51 @@ public class DemoSeeder {
         activity.record(org.id, acme.id, booking.id, samir.id, "task.status", "Moved Booking and payments to in progress");
         activity.record(org.id, acme.id, auth.id, maya, "comment.added", "Maya Collins commented on Accounts and sign-in");
         activity.record(org.id, null, null, maya, "timesheet.approved", "Approved timesheets for the week of " + WorkCalendar.weekStart(today).minusWeeks(2));
+    }
+
+    /**
+     * A channel to look at on the Settings page. It is paused, so nothing is ever sent: its
+     * address is the made-up one of Slack's documentation.
+     */
+    private void createChatChannel() {
+        ChatChannel channel = new ChatChannel();
+        channel.organisationId = org.id;
+        channel.kind = ChatKind.SLACK;
+        channel.name = "#acme-booking";
+        channel.address = chatAddresses.seal(URI.create("https://hooks.slack.com/services/" + "T00000000/B00000000/" + "X".repeat(24)));
+        channel.addressEnd = "XXXX";
+        channel.projectId = project("ACME-APP").id;
+        channel.events = EnumSet.of(ChatEvent.MILESTONE_REACHED, ChatEvent.SCHEDULE, ChatEvent.HOURS_BUDGET);
+        channel.active = false;
+        channel.createdAt = now.minusSeconds(30 * 86400L);
+        channel.persist();
+    }
+
+    // --- checklists ---------------------------------------------------------------------------
+
+    private void createChecklists() {
+        checklist(task("ACME-APP", "Booking and payments"), "samir", 3, "Test cards for a paid and a declined booking",
+                "Refund from the back office", "Receipt by mail", "Ask Ruth for the VAT number on the receipt", "Turn the feature flag on for the beta");
+        checklist(task("ACME-APP", "App store submission"), null, 0, "Screenshots in both sizes", "Privacy answers",
+                "Test account for the reviewers", "Release notes");
+        checklist(task("GLX-PORTAL", "Appointment booking"), "lena", 2, "Slots in the clinic's own time zone", "Cancel up to a day before",
+                "Reminder the evening before");
+    }
+
+    /** The first {@code done} items are ticked by {@code by}, one a day up to yesterday. */
+    private void checklist(Task task, String by, int done, String... texts) {
+        for (int i = 0; i < texts.length; i++) {
+            ChecklistItem item = new ChecklistItem();
+            item.taskId = task.id;
+            item.text = texts[i];
+            item.position = i;
+            if (i < done) {
+                item.done = true;
+                item.doneBy = users.get(by).id;
+                item.doneAt = now.minusSeconds((done - i) * 86400L);
+            }
+            item.persist();
+        }
     }
 
     private Task task(String projectCode, String title) {

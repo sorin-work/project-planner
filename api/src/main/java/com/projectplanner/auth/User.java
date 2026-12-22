@@ -7,12 +7,18 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
 
+/**
+ * An account. Only the columns that changed are written: a new name saved at the same moment
+ * must not put back the token version or the two-factor sign-in it read before.
+ */
 @Entity
+@DynamicUpdate
 @Table(name = "users")
 public class User extends PanacheEntityBase {
 
@@ -43,6 +49,25 @@ public class User extends PanacheEntityBase {
     @Column(name = "last_failed_login_at")
     public Instant lastFailedLoginAt;
 
+    /** Shared with the authenticator app, sealed, see {@link TwoFactor}. It counts for nothing until {@link #totpEnabledAt} is set. */
+    @Column(name = "totp_secret")
+    public String totpSecret;
+
+    /** Since when signing in asks for a code. Null when it does not. */
+    @Column(name = "totp_enabled_at")
+    public Instant totpEnabledAt;
+
+    /** The time step of the last code that was accepted. Only a later one is. */
+    @Column(name = "totp_last_step")
+    public Long totpLastStep;
+
+    /** Wrong codes from every address together, see {@link LoginLimits}. A new password leaves it alone. */
+    @Column(name = "failed_codes", nullable = false)
+    public int failedCodes;
+
+    @Column(name = "last_failed_code_at")
+    public Instant lastFailedCodeAt;
+
     public static String normalizeEmail(String email) {
         return email == null ? null : email.trim().toLowerCase(Locale.ROOT);
     }
@@ -55,7 +80,8 @@ public class User extends PanacheEntityBase {
      * Sets a new password and ends every session that was started before, along with
      * every reset link that still works and every personal API token. The wrong passwords counted against the account
      * are forgotten, so that a reset lets the owner straight in when somebody else kept it
-     * waiting.
+     * waiting. Two-factor sign-in stays on and the wrong codes stay counted: whoever reads the
+     * mailbox can reset the password, and must get neither around the code nor new tries at it.
      * <p>
      * The version is counted up by the database, not read and written back here: the update
      * holds the row until the transaction ends, so a reset and a change at the same moment

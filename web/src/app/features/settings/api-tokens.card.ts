@@ -19,7 +19,8 @@ import { isExpired, tokenLine } from './api-token-text';
       <h2 id="tokens-title">API tokens</h2>
       <p class="muted small">
         For a script that works with the API as you, without your password. A token can do what you can do, except change
-        your password or make another token. A new password ends all of them.
+        your password, change two-factor sign-in or make another token. A new password ends all of them, and so does
+        turning on two-factor sign-in.
       </p>
       @if (error()) {
         <p class="alert error" role="alert">{{ error() }}</p>

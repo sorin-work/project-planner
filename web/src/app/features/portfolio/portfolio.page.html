@@ -1,0 +1,225 @@
+<div class="page-header">
+  <h1>Portfolio timeline</h1>
+</div>
+
+<div class="filters">
+  <div class="segmented" role="group" aria-label="Zoom">
+    @for (z of zooms; track z) {
+      <button type="button" [class.active]="view().zoom === z" [attr.aria-pressed]="view().zoom === z" (click)="setView({ zoom: z })">{{ z }}</button>
+    }
+  </div>
+  @if (org.isTeam()) {
+    <label class="nowrap">Group by
+      <select [ngModel]="view().group" (ngModelChange)="setView({ group: $event })">
+        <option value="client">Client</option>
+        <option value="lead">Lead</option>
+      </select>
+    </label>
+  }
+  <label>Status
+    <select [ngModel]="view().status" (ngModelChange)="setView({ status: $event })">
+      <option value="OPEN">Not finished</option>
+      <option value="ALL">All</option>
+      @for (s of statuses; track s) {
+        <option [value]="s">{{ statusLabels[s] }}</option>
+      }
+    </select>
+  </label>
+  @if (clients().length > 1 || view().client !== null) {
+    <label>Client
+      <select [ngModel]="view().client" (ngModelChange)="setView({ client: $event })">
+        <option [ngValue]="null">All</option>
+        @for (c of clients(); track c.id) {
+          <option [ngValue]="c.id">{{ c.name }}</option>
+        }
+      </select>
+    </label>
+  }
+  @if (org.isTeam() && (leads().length > 1 || view().lead !== null)) {
+    <label>Lead
+      <select [ngModel]="view().lead" (ngModelChange)="setView({ lead: $event })">
+        <option [ngValue]="null">All</option>
+        @for (l of leads(); track l.id) {
+          <option [ngValue]="l.id">{{ l.name }}</option>
+        }
+      </select>
+    </label>
+  }
+  @if (narrowed()) {
+    <button type="button" class="link" (click)="clearFilters()">Clear filters</button>
+  }
+</div>
+
+@if (error()) {
+  <p class="alert error" role="alert">{{ error() }} <button type="button" class="link" (click)="reload()">Try again</button></p>
+}
+
+@if (data(); as portfolio) {
+  @if (!portfolio.projects.length) {
+    <div class="card empty">
+      <h2>No projects yet</h2>
+      @if (org.canManage()) {
+        <p class="muted">Every project gets a row here, from its first start to its last due date.</p>
+        <p><a routerLink="/projects">Create the first one</a></p>
+      } @else {
+        <p class="muted">Projects show up here as soon as there are any.</p>
+      }
+    </div>
+  } @else {
+    <p class="muted small" role="status">
+      {{ shown() === 1 ? '1 project' : shown() + ' projects' }}{{ hidden() ? ', ' + hidden() + ' finished not shown' : '' }}
+    </p>
+    @if (!shown()) {
+      <div class="card empty">
+        <h2>{{ narrowed() ? 'No project matches the filters' : 'Every project is finished' }}</h2>
+        @if (narrowed()) {
+          <button type="button" (click)="clearFilters()">Clear the filters</button>
+        } @else {
+          <button type="button" (click)="setView({ status: 'ALL' })">Show the finished ones</button>
+        }
+      </div>
+    } @else {
+      <div class="card gantt-card">
+        <div class="gantt portfolio">
+          <div class="gantt-labels" [style.height.px]="layout().height">
+            <div class="gantt-label-header" [style.height.px]="headerHeight">Project</div>
+            @for (row of layout().rows; track row.key) {
+              @if (row.project; as p) {
+                <div class="gantt-label portfolio-label" [style.height.px]="rowHeight">
+                  <!-- For the mouse. With the keyboard the bar is the link, and the table has one for every project. -->
+                  <a [routerLink]="['/projects', p.id, 'timeline']" tabindex="-1" [title]="p.name">{{ p.name }}</a>
+                  <app-health-badge [status]="p.health" />
+                </div>
+              } @else {
+                <div class="gantt-label phase portfolio-label" [style.height.px]="rowHeight"><span>{{ row.label }}</span></div>
+              }
+            }
+          </div>
+          <div class="gantt-scroll" #scroller>
+            <div class="portfolio-canvas" [style.width.px]="layout().width">
+              <svg [attr.width]="layout().width" [attr.height]="layout().height" class="gantt-svg" role="group"
+                aria-label="Timeline of projects">
+                <defs>
+                  <pattern id="portfolio-late" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)">
+                    <rect width="3" height="6" class="late-stripe" />
+                  </pattern>
+                </defs>
+                @for (row of layout().rows; track row.key) {
+                  @if (row.kind === 'group') {
+                    <rect class="phase-row" x="0" [attr.y]="row.y" [attr.width]="layout().width" [attr.height]="rowHeight" />
+                  }
+                  <line class="row-line" x1="0" [attr.x2]="layout().width" [attr.y1]="row.y + rowHeight" [attr.y2]="row.y + rowHeight" />
+                }
+                <g class="header">
+                  @for (m of layout().months; track m.x) {
+                    <text [attr.x]="m.x + 4" y="16" class="month">{{ m.label }}</text>
+                    <line [attr.x1]="m.x" [attr.x2]="m.x" y1="0" [attr.y2]="layout().height" class="month-line" />
+                  }
+                  @for (t of layout().ticks; track t.x) {
+                    <text [attr.x]="t.x + 4" y="36" class="tick">{{ t.label }}</text>
+                  }
+                </g>
+                <line class="today" [attr.x1]="layout().todayX" [attr.x2]="layout().todayX" [attr.y1]="headerHeight" [attr.y2]="layout().height" />
+                @for (row of layout().rows; track row.key) {
+                  @if (row.endX !== undefined) {
+                    <path class="end-mark" [attr.d]="endMark(row.endX, row.y)" />
+                  }
+                  @if (row.bar; as bar) {
+                    <a class="bar" [class]="'health-bar-' + row.project!.health.toLowerCase()" [routerLink]="['/projects', row.project!.id, 'timeline']"
+                      [attr.aria-label]="barLabel(row.project!, portfolio.today)">
+                      <title>{{ barLabel(row.project!, portfolio.today) }}</title>
+                      <rect class="bar-bg" [attr.x]="bar.x" [attr.y]="bar.y" [attr.width]="bar.width" [attr.height]="bar.height" rx="4" />
+                      <rect class="bar-progress" [attr.x]="bar.x" [attr.y]="bar.y" [attr.width]="bar.progressWidth" [attr.height]="bar.height" rx="4" />
+                      @if (bar.late; as late) {
+                        <rect class="bar-late" fill="url(#portfolio-late)" [attr.x]="late.x" [attr.y]="bar.y" [attr.width]="late.width" [attr.height]="bar.height" />
+                      }
+                      <rect class="bar-edge" [attr.x]="bar.x" [attr.y]="bar.y" [attr.width]="bar.width" [attr.height]="bar.height" rx="4" />
+                      @for (m of row.milestones; track m.milestone.taskId) {
+                        <path class="portfolio-milestone" [class.done]="m.milestone.done" [attr.d]="diamond(m.x, m.y)">
+                          <title>{{ milestoneText(m.milestone, portfolio.today) }}</title>
+                        </path>
+                      }
+                      @if (lateText(row.project!); as late) {
+                        <text class="bar-label" [attr.x]="bar.x + bar.width + 8" [attr.y]="bar.y + 13">{{ late }}</text>
+                      }
+                    </a>
+                  }
+                }
+              </svg>
+              @for (row of layout().rows; track row.key) {
+                @if (row.note) {
+                  <!-- Not in the drawing, so that it stays in view however far the chart is scrolled. -->
+                  <div class="portfolio-note" [style.top.px]="row.y" [style.height.px]="rowHeight">
+                    <span>{{ row.note }}@if (org.isTeam()) {.
+                      <a [routerLink]="['/projects', row.project!.id, 'list']" [attr.aria-label]="'Plan it: ' + row.project!.name">Plan it</a>}</span>
+                  </div>
+                }
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="muted small">
+        A bar goes from the first start in a project to its last due date, and is filled as far as the work is done. The dashed line is today,
+        the flag is the project's end date, and stripes are what runs past it. A diamond is a milestone, solid once it is done.
+      </p>
+
+      <h2 id="portfolio-table">The same as a table</h2>
+      <div class="table-wrap card">
+        <table class="table portfolio-table" aria-labelledby="portfolio-table">
+          <thead>
+            <tr>
+              <th scope="col">Project</th>
+              <th scope="col">Client</th>
+              @if (org.isTeam()) {
+                <th scope="col">Lead</th>
+              }
+              <th scope="col">Status</th>
+              <th scope="col">Health</th>
+              <th scope="col" class="num">Progress</th>
+              <th scope="col">First start</th>
+              <th scope="col">Last due date</th>
+              <th scope="col">End date</th>
+              <th scope="col">Milestones</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (p of ordered(); track p.id) {
+              <tr>
+                <th scope="row">
+                  <span class="swatch" [style.background]="p.color"></span>
+                  <a [routerLink]="['/projects', p.id, 'timeline']">{{ p.name }}</a>&ngsp;
+                  <span class="muted small code">{{ p.code }}</span>
+                </th>
+                <td>{{ p.clientName || 'Internal' }}</td>
+                @if (org.isTeam()) {
+                  <td>{{ p.leadName || 'Nobody' }}</td>
+                }
+                <td>{{ statusLabels[p.status] }}</td>
+                <td><app-health-badge [status]="p.health" /></td>
+                <td class="num">{{ formatPercent(p.progressPct) }}</td>
+                <td class="nowrap">{{ p.start ? formatDate(p.start, portfolio.today) : 'Not set' }}</td>
+                <td class="nowrap">
+                  {{ p.forecastEnd ? formatDate(p.forecastEnd, portfolio.today) : 'Not set' }}
+                  @if (lateText(p); as late) {
+                    <span class="danger small">{{ late }}</span>
+                  }
+                </td>
+                <td class="nowrap">{{ p.plannedEnd ? formatDate(p.plannedEnd, portfolio.today) : 'Not set' }}</td>
+                <td>
+                  @for (m of p.milestones; track m.taskId) {
+                    {{ milestoneText(m, portfolio.today) }}{{ $last ? '' : ', ' }}
+                  } @empty {
+                    None
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+} @else if (!error()) {
+  <p class="muted">Loading…</p>
+}

@@ -1,6 +1,8 @@
 package com.projectplanner.seed;
 
 import com.projectplanner.auth.User;
+import com.projectplanner.chat.ChatChannel;
+import com.projectplanner.chat.ChatMessage;
 import com.projectplanner.notification.Notification;
 import com.projectplanner.notification.NotificationType;
 import com.projectplanner.org.Membership;
@@ -68,6 +70,10 @@ class DemoSeederTest {
             // Nothing seeded is left for the notification mail job, though some is unread.
             assertThat(Notification.count("organisationId = ?1 and emailedAt is null", membership.organisationId)).isZero();
             assertThat(Notification.count("organisationId = ?1 and readAt is null", membership.organisationId)).isPositive();
+            // The chat channel is there to be seen. Its address is made up, so it must never post.
+            List<ChatChannel> channels = ChatChannel.list("organisationId", membership.organisationId);
+            assertThat(channels).hasSize(1).allMatch(c -> !c.active);
+            assertThat(ChatMessage.count("channelId", channels.getFirst().id)).isZero();
             assertThat(Notification.count("organisationId = ?1 and type in ?2 and weekStart is null",
                     membership.organisationId, List.of(NotificationType.TIMESHEET_SUBMITTED, NotificationType.TIMESHEET_APPROVED,
                             NotificationType.TIMESHEET_REJECTED, NotificationType.TIMESHEET_REMINDER))).isZero();
@@ -106,6 +112,11 @@ class DemoSeederTest {
                 .body("tasks.find { it.title == 'Agree beta test group with Ruth' }.change", equalTo("ADDED"))
                 .body("planEnd.slipDays", equalTo(5));
 
+        // Labels that mean the same in several projects.
+        given().auth().oauth2(token).get("/api/orgs/" + orgId + "/labels").then().statusCode(200)
+                .body("name", equalTo(List.of("Copy", "Mobile", "Security", "Waiting for the client")))
+                .body("taskCount", equalTo(List.of(3, 3, 3, 4)));
+
         // The patient portal is over its hours budget and has told the two people who run projects. The other
         // projects start at the level their burn is at, so logging more time on them announces nothing old.
         var inbox = given().auth().oauth2(token).get("/api/notifications?limit=200").then().statusCode(200).extract().jsonPath();
@@ -123,6 +134,12 @@ class DemoSeederTest {
         }
         assertThat(given().auth().oauth2(token).get("/api/notifications?limit=200").then().extract().jsonPath()
                 .<String>getList("findAll { it.type == 'BUDGET_ALERT' }.message")).isEqualTo(alerts);
+
+        // The Acme app has expenses, three of them billable, and they are in what it has spent.
+        given().auth().oauth2(token).get("/api/projects/" + booking + "/expenses").then().statusCode(200)
+                .body("$", hasSize(4)).body("findAll { it.billable }", hasSize(3));
+        given().auth().oauth2(token).get("/api/projects/" + booking + "/health").then().statusCode(200)
+                .body("budget.expenseAmount", equalTo(407.50f));
 
         // Copies of the two plans, moved to next summer, say the same about their dates as the
         // originals: one task too early for its dependency, and two past the project's end.

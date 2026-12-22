@@ -1,5 +1,5 @@
 import { Task } from '../../core/models';
-import { NO_FILTER, TaskFilter, assigneesOf, filterFromParams, filterRows, filterToParams, isFiltering, matchesFilter } from './task-filter';
+import { NO_FILTER, TaskFilter, assigneesOf, filterFromParams, filterRows, filterToParams, isFiltering, labelsOf, matchesFilter } from './task-filter';
 
 function task(id: number, extra: Partial<Task> = {}): Task {
   return {
@@ -14,26 +14,27 @@ const filter = (extra: Partial<TaskFilter>): TaskFilter => ({ ...NO_FILTER, ...e
 
 describe('the List tab filter in the address', () => {
   it('reads every part of it', () => {
-    expect(filterFromParams(params('q=logo&assignee=7&status=IN_PROGRESS&priority=HIGH&done=hide&mine=1'))).toEqual({
-      text: 'logo', assignee: 7, status: 'IN_PROGRESS', priority: 'HIGH', hideDone: true, mineOnly: true,
+    expect(filterFromParams(params('q=logo&assignee=7&status=IN_PROGRESS&priority=HIGH&done=hide&mine=1&labels=3,7'))).toEqual({
+      text: 'logo', assignee: 7, status: 'IN_PROGRESS', priority: 'HIGH', hideDone: true, mineOnly: true, labels: [3, 7],
     });
     expect(filterFromParams(params('assignee=none')).assignee).toBe('none');
     expect(filterFromParams(params('task=12'))).toEqual(NO_FILTER);
   });
 
   it('ignores values it does not know instead of filtering everything away', () => {
-    expect(filterFromParams(params('assignee=me&status=NOPE&priority=7&done=1&mine=yes'))).toEqual(NO_FILTER);
+    expect(filterFromParams(params('assignee=me&status=NOPE&priority=7&done=1&mine=yes&labels=bug,,-1'))).toEqual(NO_FILTER);
+    expect(filterFromParams(params('labels=7,x,3,7')).labels).toEqual([7, 3]);
   });
 
   it('writes only what is set, and takes the rest out of the address', () => {
     expect(filterToParams(filter({ text: ' logo ', assignee: 'none', hideDone: true }))).toEqual({
-      q: 'logo', assignee: 'none', status: null, priority: null, done: 'hide', mine: null,
+      q: 'logo', assignee: 'none', status: null, priority: null, done: 'hide', mine: null, labels: null,
     });
-    expect(filterToParams(NO_FILTER)).toEqual({ q: null, assignee: null, status: null, priority: null, done: null, mine: null });
+    expect(filterToParams(NO_FILTER)).toEqual({ q: null, assignee: null, status: null, priority: null, done: null, mine: null, labels: null });
   });
 
   it('comes back the same after a round trip', () => {
-    const set = filter({ text: 'logo', assignee: 7, status: 'DONE', priority: 'URGENT', mineOnly: true });
+    const set = filter({ text: 'logo', assignee: 7, status: 'DONE', priority: 'URGENT', mineOnly: true, labels: [3, 7] });
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(filterToParams(set))) {
       if (value !== null) {
@@ -74,6 +75,26 @@ describe('matchesFilter', () => {
     expect(matchesFilter(logo, filter({ mineOnly: true }), 7)).toBe(true);
     expect(matchesFilter(logo, filter({ mineOnly: true }), 8)).toBe(false);
     expect(matchesFilter(logo, filter({ mineOnly: true }), undefined)).toBe(false);
+  });
+});
+
+describe('the label filter', () => {
+  const bug = { id: 3, name: 'Bug', color: 'RED' as const };
+  const copy = { id: 7, name: 'copy', color: 'BLUE' as const };
+
+  it('passes a task with any of the labels', () => {
+    expect(matchesFilter(task(1, { labels: [bug] }), filter({ labels: [3, 7] }), undefined)).toBe(true);
+    expect(matchesFilter(task(1, { labels: [copy, bug] }), filter({ labels: [3] }), undefined)).toBe(true);
+    expect(matchesFilter(task(1, { labels: [copy] }), filter({ labels: [3] }), undefined)).toBe(false);
+    expect(matchesFilter(task(1), filter({ labels: [3] }), undefined)).toBe(false);
+    expect(matchesFilter(task(1), filter({ labels: [] }), undefined)).toBe(true);
+  });
+
+  it('offers each label on a task once, by name, and keeps one that is filtered by and gone', () => {
+    const tasks = [task(1, { labels: [copy] }), task(2, { labels: [bug, copy] }), task(3)];
+    expect(labelsOf(tasks)).toEqual([bug, copy]);
+    expect(labelsOf(tasks, [7, 99]).map((l) => l.id)).toEqual([3, 7, 99]);
+    expect(labelsOf([])).toEqual([]);
   });
 });
 
