@@ -24,6 +24,7 @@ import org.jboss.resteasy.reactive.ResponseStatus;
  * one, not 401, which would say that the session is over.
  */
 @Path("/api/me/two-factor")
+@SignInOnly
 @Authenticated
 @Tag(name = "Auth")
 public class TwoFactorResource {
@@ -58,7 +59,7 @@ public class TwoFactorResource {
     @POST
     @Path("/enable")
     @Operation(summary = "Turn two-factor sign-in on",
-            description = "With your password and the code the app shows for the secret from /setup. Every session that was started before ends, this one too: the answer holds a new token to carry on with, and the recovery codes, which are not shown again.")
+            description = "With your password and the code the app shows for the secret from /setup. Every session that was started before ends, this one too, and your API tokens stop working: the answer holds a new token to carry on with, and the recovery codes, which are not shown again.")
     @Fails(status = 400, code = "wrong_password", when = "the password is not yours")
     @Fails(status = 400, code = "wrong_code", when = "the code is not the one of the app")
     @Fails(status = 409, code = "two_factor_on", when = "it is on already")

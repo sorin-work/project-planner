@@ -79,6 +79,18 @@ class QueryCountTest {
     }
 
     @Test
+    void anApiTokenCostsAsMuchAsALogin() {
+        // Looking the token up takes the place of the session check. When it was last used is
+        // written by the first request, and then not again for an hour.
+        Account owner = org.owner();
+        String token = owner.as().body(Map.of("name", "Counting", "readOnly", true, "expiresInDays", 30))
+                .post("/api/me/tokens").then().statusCode(201).extract().path("token");
+        Account script = new Account(token, owner.userId(), owner.email(), owner.handle(), owner.orgId());
+        assertThat(statements(script, r -> r.get(orgPath("/projects"))))
+                .isEqualTo(statements(owner, r -> r.get(orgPath("/projects"))));
+    }
+
+    @Test
     void thePortfolioDoesNotGrowWithTheProjects() {
         // The session check, the caller, the projects, their tasks (once, for the health and for the
         // dates), the organisation, the rates (three), the holidays, the time, the expenses and the clients.

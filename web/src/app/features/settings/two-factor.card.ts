@@ -53,7 +53,7 @@ import { QrCode } from '../../shared/qr-code';
           <div class="field span-2"><label for="tf-code">The six digits it shows now</label>
             <input id="tf-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" [(ngModel)]="code" /></div>
           @if (error()) { <p class="alert error span-2" role="alert">{{ error() }}</p> }
-          <p class="muted small span-2">Everywhere else you are signed in, you will be signed out.</p>
+          <p class="muted small span-2">Everywhere else you are signed in, you will be signed out, and your API tokens stop working.</p>
           <div class="actions span-2">
             <button type="submit" class="primary" [disabled]="busy() || !code().trim()">Turn on</button>
             <button type="button" (click)="back()">Cancel</button>
@@ -142,7 +142,7 @@ export class TwoFactorCard {
   turnOn(): void {
     // The password is kept from the step before: it is asked for again by the server, not by us.
     this.send(this.api.enable(this.password(), this.code().trim()), (on) => {
-      this.showCodes(on.recoveryCodes, 'Two-factor sign-in is on. Everywhere else you were signed in, you are signed out.');
+      this.showCodes(on.recoveryCodes, 'Two-factor sign-in is on. Everywhere else you were signed in, you are signed out, and your API tokens have ended.');
     });
   }
 

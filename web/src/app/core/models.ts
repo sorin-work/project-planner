@@ -934,6 +934,25 @@ export interface InvoiceDraftInput {
   notes?: string;
 }
 
+/** A person's key for a script. The token itself is only in {@link CreatedApiToken}. */
+export interface ApiToken {
+  id: number;
+  name: string;
+  /** The end of the token, to tell which one a script has. */
+  lastFour: string;
+  readOnly: boolean;
+  createdAt: string;
+  /** Written at most once an hour. Missing when the token was never used. */
+  lastUsedAt?: string;
+  expiresAt: string;
+}
+
+export interface CreatedApiToken {
+  /** In the answer to the request that made it, and never again. */
+  token: string;
+  details: ApiToken;
+}
+
 export type ExpenseCategory = 'TRAVEL' | 'ACCOMMODATION' | 'MEALS' | 'LICENCES' | 'SOFTWARE' | 'MATERIALS' | 'SUPPLIERS' | 'OTHER';
 
 /** Money spent on a project, in cents of the organisation's currency. */

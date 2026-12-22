@@ -154,6 +154,38 @@ class TwoFactorTest {
         }
     }
 
+    // API tokens
+
+    @Test
+    void turningItOnEndsTheApiTokensAndANewOneCannotReachIt() {
+        Api.Account account = Api.signup("Toni Token");
+        fix(now);
+        Map<String, Object> request = Map.of("name", "Script", "readOnly", false, "expiresInDays", 30);
+        String before = account.as().body(request).post("/api/me/tokens").then().statusCode(201).extract().path("token");
+        byte[] secret = Base32.decode(account.as().body(Map.of("password", PASSWORD)).post("/api/me/two-factor/setup")
+                .then().statusCode(200).extract().path("secret"));
+        withToken(before).get("/api/me").then().statusCode(200);
+
+        String session = account.as().body(Map.of("password", PASSWORD, "code", code(secret))).post("/api/me/two-factor/enable")
+                .then().statusCode(200).extract().path("session.token");
+        withToken(before).get("/api/me").then().statusCode(401);
+        withToken(session).get("/api/me/tokens").then().statusCode(200).body("size()", equalTo(0));
+
+        String after = withToken(session).body(request).post("/api/me/tokens").then().statusCode(201).extract().path("token");
+        withToken(after).get("/api/me").then().statusCode(200);
+        nextCode();
+        withToken(after).get("/api/me/two-factor").then().statusCode(403).body("code", equalTo("token_not_allowed"));
+        for (String path : List.of("setup", "enable", "disable", "recovery-codes")) {
+            withToken(after).body(Map.of("password", PASSWORD, "code", code(secret))).post("/api/me/two-factor/" + path)
+                    .then().statusCode(403).body("code", equalTo("token_not_allowed"));
+        }
+        withToken(session).get("/api/me/two-factor").then().statusCode(200);
+    }
+
+    private static io.restassured.specification.RequestSpecification withToken(String token) {
+        return given().contentType(ContentType.JSON).header("Authorization", "Bearer " + token);
+    }
+
     // Turning it on
 
     @Test

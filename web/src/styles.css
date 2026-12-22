@@ -984,6 +984,17 @@ select.compact {
   border-bottom: 1px solid var(--border);
 }
 
+.copy-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.copy-row .token-value {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
 /* Chat channels: what each one is, hears and does, with its buttons under it. */
 .chat-list {
   list-style: none;
