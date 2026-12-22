@@ -15,6 +15,7 @@ const ICONS: Record<string, string> = {
   TIMESHEET_REMINDER: '!',
   BUDGET_ALERT: '%',
   SCHEDULE_ALERT: '⚑',
+  INVOICE_OVERDUE: '¤',
 };
 
 export interface NotificationTarget {
@@ -24,16 +25,19 @@ export interface NotificationTarget {
 
 /**
  * Where a notification leads: the task it is about, the overview of the project when it is
- * about the project as a whole (its budget), the approval queue for a submitted week, or
- * the person's own timesheet on the week in question. Null when there is nowhere to go.
+ * about the project as a whole (its budget), the invoice, the approval queue for a submitted
+ * week, or the person's own timesheet on the week in question. Null when there is nowhere to go.
  */
-export function notificationTarget(n: Pick<Notification, 'type' | 'projectId' | 'taskId' | 'weekStart'>): NotificationTarget | null {
+export function notificationTarget(n: Pick<Notification, 'type' | 'projectId' | 'taskId' | 'weekStart' | 'invoiceId'>): NotificationTarget | null {
   if (n.projectId && n.taskId) {
     return { commands: ['/projects', n.projectId, 'list'], queryParams: { task: n.taskId } };
   }
   if (n.projectId) {
     // A budget or schedule alert: the overview shows the burn, the health and the end date.
     return { commands: ['/projects', n.projectId, 'overview'] };
+  }
+  if (n.invoiceId) {
+    return { commands: ['/invoices', n.invoiceId] };
   }
   if (n.type === 'TIMESHEET_SUBMITTED') {
     return { commands: ['/approvals'] };

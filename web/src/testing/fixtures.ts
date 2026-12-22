@@ -1,6 +1,6 @@
 import { HttpRequest } from '@angular/common/http';
 import {
-  ActivityEntry, Attachment, Baseline, BaselineComparison, Client, Comment, CriticalPath, Dashboard, Member, Notification, Phase,
+  ActivityEntry, Attachment, Baseline, BaselineComparison, Client, Comment, CriticalPath, Dashboard, Invoice, InvoiceSummary, Member, Notification, Phase,
   Project, ProjectHealth, ProjectListItem, ScheduleIssue, Task, TimeEntry, Week, Workload,
 } from '../app/core/models';
 import { addDays, today, weekStart } from '../app/shared/dates';
@@ -148,6 +148,23 @@ const MY_TASKS = {
   ],
 };
 
+/** Issued, late and paid in part. */
+export const INVOICE: Invoice = {
+  id: 71, kind: 'INVOICE', status: 'ISSUED', number: 12, clientId: 5, clientName: 'Acme', periodFrom: '2026-01-01', periodTo: '2026-01-31',
+  currency: 'EUR', groupBy: 'TASK', taxRatePercent: 0, subtotalCents: 100000, taxCents: 0, totalCents: 100000, createdAt: now,
+  issuedAt: '2026-02-01T23:30:00Z', issuedOn: '2026-02-02', dueOn: '2026-02-16', state: 'OVERDUE', paidCents: 40000, openCents: 60000, toPayBackCents: 0,
+  payments: [{ id: 81, amountCents: 40000, paidOn: '2026-02-10', note: 'First part', recordedByName: 'Ann Lee', createdAt: now }],
+  lines: [{ id: 91, position: 0, projectId: 7, projectName: 'WEB · Website', taskTitle: 'Design', description: 'Design', minutes: 600,
+    rateCents: 10000, amountCents: 100000 }],
+};
+
+export const INVOICES: InvoiceSummary[] = [
+  INVOICE,
+  { ...INVOICE, id: 72, number: 11, state: 'PAID', paidCents: 100000, openCents: 0 },
+  { ...INVOICE, id: 73, number: 10, state: 'CANCELLED', paidCents: 5000, openCents: 0, toPayBackCents: 5000, creditedById: 75 },
+  { ...INVOICE, id: 74, number: undefined, status: 'DRAFT', state: undefined, dueOn: undefined, paidCents: 0, openCents: 0 },
+];
+
 const taskFrom = (req: HttpRequest<unknown>) => TASKS.find((t) => req.url.endsWith(`/tasks/${t.id}`)) ?? TASKS[0];
 
 export const FIXTURES: FakeRoute[] = [
@@ -181,6 +198,8 @@ export const FIXTURES: FakeRoute[] = [
     totalMinutes: 2400, billableMinutes: 2000, billableAmount: 2666.67 }] },
   { path: /^\/orgs\/3\/timesheets\/missing$/, body: { weekStart: day(-7), latestWeekStart: day(-7),
     people: [{ userId: 2, userName: 'Bo Kim', status: 'DRAFT', totalMinutes: 600, capacityHours: 32, away: false, remindedToday: false }] } },
+  { path: /^\/orgs\/3\/invoices$/, body: INVOICES },
+  { path: /^\/orgs\/3\/invoices\/71$/, body: INVOICE },
   { path: /^\/orgs\/3\/workload$/, body: WORKLOAD },
   { path: /^\/orgs\/3\/reports\/time$/, body: { from: day(-7), to: day(-1), groupBy: 'PROJECT',
     rows: [{ key: '7', label: 'WEB Website', minutes: 600, billableMinutes: 540, billableAmount: 900 }],

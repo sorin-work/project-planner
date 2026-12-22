@@ -47,6 +47,10 @@ public class Notification extends PanacheEntityBase {
     @Column(name = "week_start")
     public LocalDate weekStart;
 
+    /** The invoice it is about. */
+    @Column(name = "invoice_id")
+    public Long invoiceId;
+
     @Column(name = "read_at")
     public Instant readAt;
 
