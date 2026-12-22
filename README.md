@@ -28,11 +28,11 @@ the point is knowing whether a project will land on time and on budget.
   `ACME-WEB`, status (planned, active, on hold, done), start and end dates, an hours
   budget, a money budget and an optional fixed hourly rate.
 - **Duplicate a project**: copy the plan of any project, a finished one included, into
-  a new one: phases, tasks with their subtasks, milestones, links with their lag,
+  a new one: phases, tasks with their subtasks and checklists, milestones, links with their lag,
   estimates, priorities, descriptions, budgets, colour and rate. You pick the day the
   copy begins on, and every date keeps its distance from the first day of the plan in
   working days, so tasks are as long as they were and links hold as they did. Every
-  task starts again as to do. Logged time, comments, notifications and activity are
+  task starts again as to do, with nothing ticked. Logged time, comments, notifications and activity are
   not copied, and neither are the client and the assignees unless you ask for them.
   The new project gets a code of its own, proposed and yours to change.
 - **Baselines**: save the dates of a plan under a name ("Signed off 3 March") on the
@@ -56,6 +56,11 @@ the point is knowing whether a project will land on time and on budget.
 - **Phases, tasks, subtasks and milestones** with estimates, assignees, start and due
   dates, priority and status. Subtasks are one level deep; milestones are single-day
   markers.
+- **Checklists** on a task, for the steps that are no tasks of their own: add with Enter,
+  tick, change, remove, and move with buttons or by dragging. Pasting several lines adds
+  one item each, without their bullets, numbers and boxes. The board and the list show
+  "✓ 3/5". Nothing in the plan counts them, and a task with open items can be done. Up
+  to 100 items a task; client viewers see them and cannot tick them.
 - **Dependencies** of four types: finish-to-start ("starts after Design ends"),
   start-to-start ("starts with Design"), finish-to-finish ("ends with Design") and
   start-to-finish ("ends before Design starts"), each with a lag in working days, or a lead when it is negative
@@ -258,7 +263,7 @@ The API is organised by feature under `api/src/main/java/com/projectplanner`:
 issue endpoints), `time`
 (entries, timers, timesheets, CSV export), `workload`, `report` (project health,
 time and utilisation reports),
-`attachment`, `baseline`, `comment`, `notification`, `mail` (settings, the mails and the
+`attachment`, `baseline`, `checklist`, `comment`, `notification`, `mail` (settings, the mails and the
 thread that sends them), `activity`, `dashboard`, `search` and `seed`. Resources are thin;
 permission checks live in `OrgAccess`.
 
@@ -884,6 +889,9 @@ Everything works from the keyboard, and what changes out of sight is read out:
   when that task was deleted, which is read out. In a text field Escape first leaves the
   field, so a comment that is being written is kept and the panel says so; the next
   Escape closes it. Escape in the mention suggestions only closes the suggestions.
+- **Checklist**: Enter adds an item and stays in the field. The buttons that move an item
+  up and down keep the focus, also at the ends, and each move is read out. Enter saves a
+  changed text and Escape leaves it as it was; the focus goes back to the button.
 - **Search**: Ctrl+K (Cmd+K on a Mac) opens it as a modal dialog. The focus stays in it,
   and goes back where it was when it closes.
 - **Board**: focus a card and press Alt with the arrow keys. Left and right change the
@@ -944,9 +952,9 @@ workload and missing timesheet tests are plain JUnit tests and need no database.
 `@QuarkusTest` API tests start the application against H2 in PostgreSQL mode and run
 the same Flyway migrations as production.
 
-`QueryCountTest` counts the statements that the project list, the dashboard, the
-approval queue, the members, `/me` and a comment with a mention send, on an organisation
-of fifty projects with a thousand tasks and twenty thousand time entries on one of them
+`QueryCountTest` counts the statements that the project list, the dashboard, the tasks
+of a project, the approval queue, the members, `/me` and a comment with a mention send,
+on an organisation of fifty projects with a thousand tasks and twenty thousand time entries on one of them
 (`support/LargeOrganisation`, built by the test, not by the demo seed). The counts come
 from Hibernate's statistics, which are on in the test profile, and each has a fixed
 bound. A change that queries per row fails there instead of getting slow later. The
@@ -1232,6 +1240,17 @@ are (`attachments`, `attachmentBytes`).
 An upload or a copy of files locks the organisation's row while it checks the space and
 writes, so uploads that arrive together are counted one after the other and never pass
 the limit between them. That row is taken before any membership or project row.
+
+Checklists: `GET` and `POST /tasks/{id}/checklist` list a task's items and add one or
+several at the end (`{ "items": [{ "text": "..." }] }`, all or none, `409 checklist_full`
+past 100). `PATCH /checklist-items/{id}` takes `done`, `text` or both,
+`POST /checklist-items/{id}/move` a `position` counted from 0 and answers with the whole
+list, and `DELETE` removes one. Every request is about one item, so two people ticking at
+once both count, and an item keeps who ticked it first and when. Every change holds the
+task's row while it reads and writes the list (`checklist_items`, `V42`), so nobody gets
+the same place twice. It takes no project row, and nothing is written to the activity
+log: a line for each tick would bury the rest. A task's answer has `checklistDone` and
+`checklistTotal`, from one grouped query for all the tasks in it.
 
 `GET /projects/{id}/schedule-issues` is open to everyone who can see the project and
 returns a list of `{ type, taskId, relatedTaskId?, days?, suggestedStart?, suggestedDue?, suggestionCauses?, linkType? }`,
