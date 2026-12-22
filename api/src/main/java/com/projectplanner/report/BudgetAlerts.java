@@ -3,6 +3,7 @@ package com.projectplanner.report;
 import com.projectplanner.chat.ChatEvent;
 import com.projectplanner.chat.ChatPoster;
 import com.projectplanner.common.Money;
+import com.projectplanner.expense.ExpensesChanged;
 import com.projectplanner.notification.NotificationType;
 import com.projectplanner.notification.Notifier;
 import com.projectplanner.org.Membership;
@@ -31,7 +32,7 @@ import java.util.Map;
  * has its own message. See {@link BudgetThresholds} for when an alert goes out. The chat
  * channels of the organisation hear the same, once each.
  *
- * <p>The look happens in the transaction that changed the time, the budget or a
+ * <p>The look happens in the transaction that changed the time, an expense, the budget or a
  * rate, after the change, with the project's row locked by whoever made it. So
  * two changes at the same moment are looked at one after the other, and the
  * second finds the level the first one stored.
@@ -50,6 +51,11 @@ public class BudgetAlerts {
     }
 
     void timeChanged(@Observes TimeChanged event) {
+        check(Project.findById(event.projectId()), true);
+    }
+
+    /** Nothing else looks at a project because of its expenses: see {@code ProjectHealthService} for the status. */
+    void expensesChanged(@Observes ExpensesChanged event) {
         check(Project.findById(event.projectId()), true);
     }
 

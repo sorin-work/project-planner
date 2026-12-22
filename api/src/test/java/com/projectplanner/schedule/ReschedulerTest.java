@@ -194,4 +194,46 @@ class ReschedulerTest {
         assertThat(moved.get(3L)).isEqualTo(new ScheduledTask(3, day(15), day(16)));
         assertThat(moved.get(4L)).isEqualTo(new ScheduledTask(4, day(15), day(16)));
     }
+
+    /** Shifts the tasks in {@code ids} by {@code days} and then pushes the rest of the plan, as a bulk move does. */
+    private Map<Long, ScheduledTask> shiftAll(List<ScheduledTask> plan, List<Link> links, Set<Long> ids, int days) {
+        List<ScheduledTask> shifted = plan.stream().map(t -> ids.contains(t.id()) ? rescheduler.shift(t, days) : t).toList();
+        return rescheduler.propagate(shifted, links, ids);
+    }
+
+    @Test
+    void aWholeChainThatWasMovedTogetherIsNotPushedOnTop() {
+        var a = new ScheduledTask(1, day(0), day(1));
+        var b = new ScheduledTask(2, day(2), day(3));
+        var c = new ScheduledTask(3, day(4), day(4));
+        var after = new ScheduledTask(4, day(7), day(8));
+        List<Link> links = List.of(new Link(1, 2), new Link(2, 3), new Link(3, 4));
+        Map<Long, ScheduledTask> moved = shiftAll(List.of(a, b, c, after), links, Set.of(1L, 2L, 3L), 5);
+        // Only what was not chosen is pushed, and as far as its link asks: C ends on Friday of the second week.
+        assertThat(moved).containsOnlyKeys(4L);
+        assertThat(moved.get(4L)).isEqualTo(new ScheduledTask(4, day(14), day(15)));
+    }
+
+    @Test
+    void theTaskBetweenTwoMovedOnesIsPushedAndTheMovedOnesStay() {
+        var a = new ScheduledTask(1, day(0), day(1));
+        var between = new ScheduledTask(2, day(2), day(3));
+        var c = new ScheduledTask(3, day(4), day(4));
+        List<Link> links = List.of(new Link(1, 2), new Link(2, 3));
+        Map<Long, ScheduledTask> moved = shiftAll(List.of(a, between, c), links, Set.of(1L, 3L), 5);
+        assertThat(moved).containsOnlyKeys(2L);
+        assertThat(moved.get(2L)).isEqualTo(new ScheduledTask(2, day(9), day(10)));
+        // Earlier, nothing is pulled along. C stays where it was put, in front of the one between, which
+        // is a schedule issue, as when C is moved alone.
+        assertThat(shiftAll(List.of(a, between, c), links, Set.of(1L, 3L), -5)).isEmpty();
+    }
+
+    @Test
+    void movedTasksThatOverlapOnPurposeKeepTheirOverlap() {
+        var a = new ScheduledTask(1, day(0), day(4));
+        var b = new ScheduledTask(2, day(2), day(4));
+        assertThat(shiftAll(List.of(a, b), List.of(new Link(1, 2)), Set.of(1L, 2L), 3)).isEmpty();
+        // Moved alone, the first one pushes the second.
+        assertThat(shiftAll(List.of(a, b), List.of(new Link(1, 2)), Set.of(1L), 3)).containsOnlyKeys(2L);
+    }
 }

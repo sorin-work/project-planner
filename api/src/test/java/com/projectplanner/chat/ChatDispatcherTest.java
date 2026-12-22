@@ -103,6 +103,42 @@ class ChatDispatcherTest {
     }
 
     @Test
+    void severalTasksFinishedAtOnceAreOneLine() {
+        Account owner = Api.signup("Bea Bulk");
+        long projectId = Api.createProject(owner, "BULKDONE");
+        String all = Chats.slack();
+        String milestones = Chats.slack();
+        Chats.add(owner, "SLACK", all, null);
+        Chats.add(owner, "SLACK", milestones, null, "MILESTONE_REACHED");
+        List<Long> ids = new ArrayList<>();
+        for (int i = 1; i <= 7; i++) {
+            ids.add(Api.createTask(owner, projectId, Map.of("title", "Step " + i)));
+        }
+        long launch = Api.createTask(owner, projectId, Map.of("title", "Launch", "milestone", true));
+
+        List<Long> chosen = new ArrayList<>(ids);
+        chosen.add(launch);
+        String bulk = "/api/projects/" + projectId + "/tasks/bulk";
+        owner.as().body(Map.of("taskIds", chosen, "status", "IN_PROGRESS")).post(bulk).then().statusCode(200);
+        assertThat(dispatcher.run()).as("only what is done is announced").isZero();
+        finish(owner, ids.getFirst());
+        dispatcher.run();
+        long before = StubChat.at(all).size();
+
+        owner.as().body(Map.of("taskIds", chosen, "status", "DONE")).post(bulk).then().statusCode(200);
+        dispatcher.run();
+        // The one that was done already is not said again.
+        assertThat(StubChat.linesAt(all).stream().skip(before)).containsExactly("Milestone reached in Project BULKDONE: Launch",
+                "Bea Bulk finished 6 tasks in Project BULKDONE: Step 2, Step 3, Step 4, Step 5, Step 6 and 1 more");
+        assertThat(StubChat.linesAt(milestones)).containsExactly("Milestone reached in Project BULKDONE: Launch");
+
+        long last = Api.createTask(owner, projectId, Map.of("title", "Extra"));
+        owner.as().body(Map.of("taskIds", List.of(last), "status", "DONE")).post(bulk).then().statusCode(200);
+        dispatcher.run();
+        assertThat(StubChat.linesAt(all).getLast()).isEqualTo("Bea Bulk finished Extra in Project BULKDONE");
+    }
+
+    @Test
     void aChannelHearsWhatItTickedAboutItsProjectAndOneForAllHearsAll() {
         Account owner = Api.signup("Sid");
         long one = Api.createProject(owner, "ONE");

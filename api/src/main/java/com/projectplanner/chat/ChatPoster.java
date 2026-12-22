@@ -8,7 +8,9 @@ import jakarta.enterprise.context.ApplicationScoped;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * Tells the chat channels of an organisation what happened. A channel is not a person: it
@@ -20,6 +22,8 @@ import java.util.List;
 public class ChatPoster {
 
     private static final int MAX_BODY = 500;
+    /** How many tasks a line about several of them names. */
+    private static final int NAMED = 5;
 
     private final Clock clock;
 
@@ -42,6 +46,40 @@ public class ChatPoster {
             line = new Line(ChatEvent.TASK_DONE, actor.name + " finished " + task.title + " in " + project.name, page);
         }
         post(project.organisationId, project.id, List.of(line));
+    }
+
+    /**
+     * Somebody marked several tasks done in one go: one line for the tasks and one for the
+     * milestones, however many they are. The first few are named.
+     */
+    public void tasksDone(Project project, List<Task> done, long actorId) {
+        if (done.isEmpty()) {
+            return;
+        }
+        if (done.size() == 1) {
+            taskDone(project, done.getFirst(), actorId);
+            return;
+        }
+        String page = "/projects/" + project.id + "/list";
+        List<String> milestones = done.stream().filter(t -> t.milestone).map(t -> t.title).toList();
+        List<String> tasks = done.stream().filter(t -> !t.milestone).map(t -> t.title).toList();
+        List<Line> lines = new ArrayList<>();
+        if (!milestones.isEmpty()) {
+            lines.add(new Line(ChatEvent.MILESTONE_REACHED, (milestones.size() == 1 ? "Milestone" : milestones.size() + " milestones")
+                    + " reached in " + project.name + ": " + named(milestones), page));
+        }
+        if (!tasks.isEmpty()) {
+            User actor = User.findById(actorId);
+            lines.add(new Line(ChatEvent.TASK_DONE, actor.name + " finished " + (tasks.size() == 1 ? named(tasks) + " in " + project.name
+                    : tasks.size() + " tasks in " + project.name + ": " + named(tasks)), page));
+        }
+        post(project.organisationId, project.id, lines);
+    }
+
+    /** "A, B, C, D, E and 12 more", each cut short enough for all of them to fit into a message. */
+    private static String named(List<String> titles) {
+        String first = titles.stream().limit(NAMED).map(t -> ChatText.shorten(t, 60)).collect(Collectors.joining(", "));
+        return titles.size() > NAMED ? first + " and " + (titles.size() - NAMED) + " more" : first;
     }
 
     /** A line that opens the project's Overview. */

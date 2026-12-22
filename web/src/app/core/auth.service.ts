@@ -29,9 +29,17 @@ export class AuthService {
     shareReplay({ bufferSize: 1, refCount: false }),
   );
 
+  /** Fails with a challenge when the account has two-factor sign-in, see challengeOf and {@link finishLogin}. */
   login(email: string, password: string): Observable<AuthResponse> {
     return this.http
       .post<AuthResponse>('/api/auth/login', { email, password })
+      .pipe(tap((res) => this.store(res)));
+  }
+
+  /** The second step: the challenge of the first one, and a code of the app or a recovery code. */
+  finishLogin(challenge: string, code: string): Observable<AuthResponse> {
+    return this.http
+      .post<AuthResponse>('/api/auth/two-factor', { challenge, code })
       .pipe(tap((res) => this.store(res)));
   }
 
@@ -92,7 +100,8 @@ export class AuthService {
     }
   }
 
-  private store(res: AuthResponse): void {
+  /** Goes on with the session of an answer. */
+  store(res: AuthResponse): void {
     localStorage.setItem(TOKEN_KEY, res.token);
     localStorage.setItem(EXPIRES_KEY, res.expiresAt);
     this.tokenState.set(res.token);

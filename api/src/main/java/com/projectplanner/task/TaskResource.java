@@ -5,6 +5,8 @@ import com.projectplanner.common.Fails;
 import com.projectplanner.org.Membership;
 import com.projectplanner.org.OrgAccess;
 import com.projectplanner.project.Project;
+import com.projectplanner.task.TaskDtos.BulkTaskChange;
+import com.projectplanner.task.TaskDtos.BulkTaskRequest;
 import com.projectplanner.task.TaskDtos.CreateTaskRequest;
 import com.projectplanner.task.TaskDtos.DependencyRequest;
 import com.projectplanner.task.TaskDtos.DependencyResponse;
@@ -38,12 +40,14 @@ public class TaskResource {
     private final TaskService tasks;
     private final DependencyService dependencies;
     private final TaskMapper mapper;
+    private final BulkTasks bulk;
 
-    public TaskResource(OrgAccess access, TaskService tasks, DependencyService dependencies, TaskMapper mapper) {
+    public TaskResource(OrgAccess access, TaskService tasks, DependencyService dependencies, TaskMapper mapper, BulkTasks bulk) {
         this.access = access;
         this.tasks = tasks;
         this.dependencies = dependencies;
         this.mapper = mapper;
+        this.bulk = bulk;
     }
 
     /** Every task in the project, subtasks included (they carry a parentId). */
@@ -67,10 +71,29 @@ public class TaskResource {
     @Fails(status = 400, code = "nested_subtask", when = "the parent is a subtask itself")
     @Fails(status = 400, code = "invalid_dates", when = "dueDate is before startDate")
     @Fails(status = 400, code = "unknown_assignee", when = "assigneeId is not on the team")
+    @Fails(status = 400, code = "unknown_label", when = "one of labelIds is not a label of the organisation")
     public TaskResponse create(@PathParam("projectId") long projectId, @Valid @NotNull CreateTaskRequest request) {
         Project project = access.project(projectId);
         Membership me = access.editProject(project);
         return mapper.toResponse(tasks.create(me, project, request));
+    }
+
+    @POST
+    @Path("/projects/{projectId}/tasks/bulk")
+    @Transactional
+    @Operation(summary = "Change several tasks of a project at once",
+            description = "For the team: owners, managers and members, not client viewers. One kind of change for up to 200 tasks, and "
+                    + "either all of them change or none does. Moving by shiftDays moves every chosen task by the same number of "
+                    + "working days, and then pushes back the tasks that depend on them, once. A chosen task is not pushed. Tasks "
+                    + "without dates are not moved and come back in withoutDates.")
+    @Fails(status = 400, code = "one_change", when = "no change is sent, or more than one")
+    @Fails(status = 400, code = "unknown_task", when = "one of taskIds is not a task of the project. Nothing is changed then")
+    @Fails(status = 400, code = "unknown_phase", when = "phaseId is not a phase of the project")
+    @Fails(status = 400, code = "unknown_assignee", when = "assigneeId is not on the team")
+    public BulkTaskChange bulk(@PathParam("projectId") long projectId, @Valid @NotNull BulkTaskRequest request) {
+        Project project = access.project(projectId);
+        Membership me = access.editProject(project);
+        return bulk.change(me, project, request);
     }
 
     @GET
@@ -96,6 +119,7 @@ public class TaskResource {
     @Fails(status = 400, code = "unknown_phase", when = "phaseId is not a phase of the project")
     @Fails(status = 400, code = "invalid_dates", when = "dueDate would be before startDate")
     @Fails(status = 400, code = "unknown_assignee", when = "assigneeId is not on the team")
+    @Fails(status = 400, code = "unknown_label", when = "one of labelIds is not a label of the organisation")
     public TaskChange update(@PathParam("taskId") long taskId, @Valid @NotNull UpdateTaskRequest request) {
         Task task = find(taskId);
         Project project = Project.findById(task.projectId);

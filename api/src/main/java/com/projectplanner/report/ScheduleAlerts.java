@@ -153,11 +153,11 @@ public class ScheduleAlerts {
         return project.name + " now ends on " + forecastEnd + ", after its end date of " + project.endDate;
     }
 
-    /** Health is read as an owner would: the status does not depend on who asks, only the money fields do. */
+    /** Health is read as a member would, like {@code forAlerts}: a lead who does not see money may hear of it. */
     private static Membership reader(long organisationId) {
-        Membership owner = new Membership();
-        owner.organisationId = organisationId;
-        owner.role = Role.OWNER;
-        return owner;
+        Membership member = new Membership();
+        member.organisationId = organisationId;
+        member.role = Role.MEMBER;
+        return member;
     }
 }
