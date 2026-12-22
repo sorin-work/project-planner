@@ -307,7 +307,21 @@ export interface Task {
   updatedAt: string;
   predecessors: Dependency[];
   subtaskCount: number;
+  /** How many items of the checklist are ticked, out of checklistTotal. The API always sends both. */
+  checklistDone?: number;
+  checklistTotal?: number;
   loggedHours: number;
+}
+
+/** One line of a task's checklist. Who ticked it and when are only there while it is done. */
+export interface ChecklistItem {
+  id: number;
+  taskId: number;
+  text: string;
+  done: boolean;
+  doneById?: number;
+  doneByName?: string;
+  doneAt?: string;
 }
 
 export interface TaskChange {
