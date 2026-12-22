@@ -15,6 +15,8 @@ import com.projectplanner.task.TaskDtos.TaskChange;
 import com.projectplanner.task.TaskDtos.TaskResponse;
 import com.projectplanner.task.TaskDtos.UpdateDependencyRequest;
 import com.projectplanner.task.TaskDtos.UpdateTaskRequest;
+import com.projectplanner.task.TaskImportDtos.ImportRequest;
+import com.projectplanner.task.TaskImportDtos.ImportResponse;
 import io.quarkus.security.Authenticated;
 import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
@@ -41,8 +43,11 @@ public class TaskResource {
     private final DependencyService dependencies;
     private final TaskMapper mapper;
     private final BulkTasks bulk;
+    private final TaskImporter importer;
 
-    public TaskResource(OrgAccess access, TaskService tasks, DependencyService dependencies, TaskMapper mapper, BulkTasks bulk) {
+    public TaskResource(OrgAccess access, TaskService tasks, DependencyService dependencies, TaskMapper mapper, BulkTasks bulk,
+                        TaskImporter importer) {
+        this.importer = importer;
         this.access = access;
         this.tasks = tasks;
         this.dependencies = dependencies;
@@ -76,6 +81,21 @@ public class TaskResource {
         Project project = access.project(projectId);
         Membership me = access.editProject(project);
         return mapper.toResponse(tasks.create(me, project, request));
+    }
+
+    @POST
+    @Path("/projects/{projectId}/tasks/import")
+    @Transactional
+    @Operation(summary = "Make many tasks from the rows of a file",
+            description = "For the team: owners, managers and members, not client viewers. All of the rows are imported or none: when one has a mistake, "
+                    + "the answer is still 200, with imported false and the mistakes at their rows. With dryRun nothing is written "
+                    + "and the answer says what would be made. Phases that do not exist are made, which only owners and managers can do. "
+                    + "The project gets one activity entry, and everybody who was given tasks one notification.")
+    @Fails(status = 409, code = "too_many_tasks", when = "the project would have more than 10000 tasks")
+    public ImportResponse importTasks(@PathParam("projectId") long projectId, @Valid @NotNull ImportRequest request) {
+        Project project = access.project(projectId);
+        Membership me = access.editProject(project);
+        return importer.run(me, project, request);
     }
 
     @POST

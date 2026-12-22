@@ -4,14 +4,16 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { messageOf } from '../../core/errors';
-import { TaskStatus } from '../../core/models';
+import { ImportResult, TaskStatus } from '../../core/models';
 import { OrgContext } from '../../core/org-context.service';
+import { Announce } from '../../shared/announce';
 import { formatRange, today } from '../../shared/dates';
 import { PRIORITIES, PRIORITY_LABELS, TASK_STATUSES, TASK_STATUS_LABELS, formatHours } from '../../shared/format';
 import { LabelChips } from '../../shared/label-chips';
 import { LabelPicker } from '../../shared/label-picker';
 import { BulkBar } from './bulk-bar';
 import { ChecklistCount } from './checklist-count';
+import { ImportDialog } from './import-dialog';
 import { injectOpenTask } from './open-task';
 import { ProjectStore } from './project.store';
 import { NO_FILTER, TaskFilter, assigneesOf, filterFromParams, filterRows, filterToParams, isFiltering, labelsOf } from './task-filter';
@@ -20,7 +22,7 @@ import { keepShown, pick, selectableIds } from './task-selection';
 
 @Component({
   selector: 'app-list-tab',
-  imports: [FormsModule, BulkBar, ChecklistCount, LabelChips, LabelPicker],
+  imports: [Announce, BulkBar, ChecklistCount, FormsModule, ImportDialog, LabelChips, LabelPicker],
   template: `
     <div class="toolbar task-filters">
       <input type="search" class="compact" placeholder="Filter tasks…" aria-label="Filter tasks by text" [value]="filter().text"
@@ -64,7 +66,20 @@ import { keepShown, pick, selectableIds } from './task-selection';
           {{ store.tasks().length }} tasks
         }
       </span>
+      @if (org.isTeam()) {
+        <button type="button" class="small" aria-haspopup="dialog" (click)="openImport()">Import</button>
+      }
     </div>
+    @if (importDone(); as text) {
+      <p class="alert success" [appAnnounce]="text">{{ text }}</p>
+    }
+    @if (org.isTeam()) {
+      @defer (when importWanted()) {
+        <app-import-dialog [open]="importing()" (closed)="importing.set(false)" (imported)="onImported($event)" />
+      } @error {
+        <p class="alert error" role="alert">The import could not be loaded. Reload the page and try again.</p>
+      }
+    }
     @if (org.isTeam() && store.tasks().length) {
       <app-bulk-bar [selected]="selected()" [shown]="selectable()" (selectAll)="selectAll($event)" />
     }
@@ -149,6 +164,11 @@ export class ListTab {
   protected drafts: Record<number, string> = {};
   protected readonly error = signal<string | null>(null);
 
+  /** Set with the first press, which is when the code of the dialog is loaded. It then stays, with what was pasted into it. */
+  protected readonly importWanted = signal(false);
+  protected readonly importing = signal(false);
+  protected readonly importDone = signal<string | null>(null);
+
   /** The filter lives in the address, so it is still there after a reload and when coming back. */
   private readonly params = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
   protected readonly filter = computed(() => filterFromParams(this.params()));
@@ -216,6 +236,17 @@ export class ListTab {
 
   setStatus(id: number, status: TaskStatus): void {
     this.store.updateTask(id, { status }).subscribe({ error: (err: unknown) => this.error.set(messageOf(err)) });
+  }
+
+  openImport(): void {
+    this.importDone.set(null);
+    this.importWanted.set(true);
+    this.importing.set(true);
+  }
+
+  onImported(result: ImportResult): void {
+    const count = result.rows.length;
+    this.importDone.set(`${count} ${count === 1 ? 'task' : 'tasks'} imported.${this.filtering() ? ' The filter may hide some of them.' : ''}`);
   }
 
   add(phaseId: number | null): void {

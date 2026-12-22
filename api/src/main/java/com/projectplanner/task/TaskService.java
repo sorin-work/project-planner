@@ -10,6 +10,7 @@ import com.projectplanner.common.ApiException;
 import com.projectplanner.label.TaskLabels;
 import com.projectplanner.notification.NotificationType;
 import com.projectplanner.notification.Notifier;
+import com.projectplanner.notification.Notifier.TaskNotice;
 import com.projectplanner.org.Membership;
 import com.projectplanner.project.Phase;
 import com.projectplanner.project.PlanChanged;
@@ -27,6 +28,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -83,10 +85,7 @@ public class TaskService {
     public Task create(Membership me, Project project, CreateTaskRequest request) {
         lockPlan(project);
         Instant now = Instant.now(clock);
-        Task task = new Task();
-        task.projectId = project.id;
-        task.title = request.title().trim();
-        task.description = blankToNull(request.description());
+        Task task = draft(project, request, now);
         task.phaseId = phaseIn(project, request.phaseId());
         if (request.parentId() != null) {
             Task parent = taskIn(project, request.parentId());
@@ -98,15 +97,9 @@ public class TaskService {
                 task.phaseId = parent.phaseId;
             }
         }
-        task.priority = request.priority() != null ? request.priority() : Priority.MEDIUM;
-        task.estimateHours = request.estimateHours();
-        task.milestone = request.milestone();
         setDates(task, request.startDate(), request.dueDate());
         task.assigneeId = assigneeIn(project, request.assigneeId());
-        task.createdAt = now;
-        setStatus(task, request.status() != null ? request.status() : TaskStatus.TODO, now);
-        task.position = nextPosition(project.id, task.status);
-        task.updatedAt = now;
+        task.position = nextPositions(project.id).getOrDefault(task.status, 0);
         task.persist();
         if (request.labelIds() != null) {
             labels.set(project, task.id, request.labelIds());
@@ -118,6 +111,25 @@ public class TaskService {
             notifyAssigned(me, project, task);
         }
         planChanged.fire(new PlanChanged(project.id));
+        return task;
+    }
+
+    /**
+     * A new task with what the request says about it alone, not saved yet. The phase, the parent,
+     * the assignee, the dates and the position are still to be set. {@link TaskImporter} makes
+     * its tasks with this too, so that a row of a file becomes what the same request would.
+     */
+    static Task draft(Project project, CreateTaskRequest request, Instant now) {
+        Task task = new Task();
+        task.projectId = project.id;
+        task.title = request.title().trim();
+        task.description = blankToNull(request.description());
+        task.priority = request.priority() != null ? request.priority() : Priority.MEDIUM;
+        task.estimateHours = request.estimateHours();
+        task.milestone = request.milestone();
+        setStatus(task, request.status() != null ? request.status() : TaskStatus.TODO, now);
+        task.createdAt = now;
+        task.updatedAt = now;
         return task;
     }
 
@@ -283,7 +295,7 @@ public class TaskService {
         return moved;
     }
 
-    private void setDates(Task task, LocalDate start, LocalDate due) {
+    static void setDates(Task task, LocalDate start, LocalDate due) {
         if (task.milestone) {
             LocalDate day = due != null ? due : start;
             task.startDate = day;
@@ -318,14 +330,47 @@ public class TaskService {
         }
     }
 
-    private static int nextPosition(long projectId, TaskStatus status) {
-        return (int) Task.count("projectId = ?1 and status = ?2 and parentId is null", projectId, status);
+    /**
+     * The place behind the last task of each board column. A column without tasks is not in it.
+     * It is not the number of tasks: a column that lost a task from its middle has a gap, and
+     * counting would put a new task in front of the last ones.
+     */
+    static Map<TaskStatus, Integer> nextPositions(long projectId) {
+        Map<TaskStatus, Integer> next = new EnumMap<>(TaskStatus.class);
+        Task.getEntityManager()
+                .createQuery("select t.status, max(t.position) from Task t where t.projectId = ?1 and t.parentId is null group by t.status", Object[].class)
+                .setParameter(1, projectId)
+                .getResultList()
+                .forEach(row -> next.put((TaskStatus) row[0], ((Number) row[1]).intValue() + 1));
+        return next;
+    }
+
+    /**
+     * Tells people about the tasks that one action gave them: one notification each, however
+     * many tasks they are. It names the task when there is only one, and says how many otherwise.
+     */
+    void notifyAssigned(Membership me, Project project, Map<Long, List<Task>> given) {
+        if (given.isEmpty()) {
+            return;
+        }
+        User actor = User.findById(me.userId);
+        List<TaskNotice> notices = given.entrySet().stream().map(entry -> {
+            List<Task> theirs = entry.getValue();
+            return theirs.size() == 1
+                    ? new TaskNotice(entry.getKey(), theirs.getFirst().id, assigned(actor, theirs.getFirst().title, project))
+                    : new TaskNotice(entry.getKey(), null, assigned(actor, theirs.size() + " tasks", project));
+        }).toList();
+        notifier.notifyEachAboutTasks(notices, project.organisationId, me.userId, NotificationType.ASSIGNED, project.id);
+    }
+
+    private static String assigned(User actor, String what, Project project) {
+        return actor.name + " assigned you " + what + " in " + project.name;
     }
 
     void notifyAssigned(Membership me, Project project, Task task) {
         User actor = User.findById(me.userId);
         notifier.notify(task.assigneeId, project.organisationId, me.userId, NotificationType.ASSIGNED,
-                actor.name + " assigned you " + task.title + " in " + project.name, project.id, task.id);
+                assigned(actor, task.title, project), project.id, task.id);
         User assignee = User.findById(task.assigneeId);
         activity.record(project.organisationId, project.id, task.id, me.userId, "task.assigned",
                 "Assigned " + task.title + " to " + assignee.name);

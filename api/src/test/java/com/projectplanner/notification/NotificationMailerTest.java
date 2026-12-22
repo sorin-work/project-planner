@@ -103,7 +103,7 @@ class NotificationMailerTest {
         assertThat(mailer.run()).isEqualTo(1);
         Mail mail = only(team.member().email());
         assertThat(mail.getText()).contains("Tasks were assigned to you.")
-                .contains("http://planner.test/projects/" + team.projectId() + "/overview").doesNotContain("Secret");
+                .contains("http://planner.test/projects/" + team.projectId() + "/list?mine=1").doesNotContain("Secret");
     }
 
     @Test
@@ -128,6 +128,20 @@ class NotificationMailerTest {
         assertThat(mails(team.member().email())).hasSize(1);
         // The owner only got what is not mailed by default.
         assertThat(mails(team.owner().email())).isEmpty();
+    }
+
+    @Test
+    void severalTasksAtOnceAreOneSentenceAndOpenTheReadersOwnTasks() {
+        Team team = team();
+        team.owner().as().body(Map.of("rows", List.of(
+                        Map.of("title", "Secret one", "assignee", team.member().email()),
+                        Map.of("title", "Secret two", "assignee", team.member().email()))))
+                .post("/api/projects/" + team.projectId() + "/tasks/import").then().statusCode(200);
+
+        assertThat(mailer.run()).isEqualTo(1);
+        Mail mail = only(team.member().email());
+        assertThat(mail.getText()).contains("Tasks were assigned to you.").doesNotContain("Secret")
+                .contains("http://planner.test/projects/" + team.projectId() + "/list?mine=1&org=" + team.owner().orgId());
     }
 
     @Test

@@ -43,6 +43,9 @@ import com.projectplanner.schedule.WorkCalendar;
 import com.projectplanner.task.Priority;
 import com.projectplanner.task.Task;
 import com.projectplanner.task.TaskDependency;
+import com.projectplanner.task.TaskImportDtos.ImportRequest;
+import com.projectplanner.task.TaskImportDtos.ImportRow;
+import com.projectplanner.task.TaskImporter;
 import com.projectplanner.task.TaskStatus;
 import com.projectplanner.time.TimeEntry;
 import com.projectplanner.time.Timesheet;
@@ -88,6 +91,7 @@ public class DemoSeeder {
     private final ActivityLog activity;
     private final Notifier notifier;
     private final BudgetAlerts budgetAlerts;
+    private final TaskImporter importer;
     private final InvoiceService invoices;
     private final InvoicePayments payments;
     private final ChatAddresses chatAddresses;
@@ -103,7 +107,8 @@ public class DemoSeeder {
 
     public DemoSeeder(@ConfigProperty(name = "planner.seed-demo") boolean enabled, PasswordHasher hasher,
                       ActivityLog activity, Notifier notifier, BudgetAlerts budgetAlerts,
-                      InvoiceService invoices, InvoicePayments payments, ChatAddresses chatAddresses, Clock clock) {
+                      InvoiceService invoices, InvoicePayments payments, TaskImporter importer, ChatAddresses chatAddresses, Clock clock) {
+        this.importer = importer;
         this.enabled = enabled;
         this.hasher = hasher;
         this.activity = activity;
@@ -146,6 +151,7 @@ public class DemoSeeder {
         createInvoices();
         createConversation();
         createChatChannel();
+        importTeamDay();
         createChecklists();
         // Whatever else the seeding notified people of (budget alerts, timesheets) is made up too.
         Notification.update("emailedAt = createdAt where organisationId = ?1 and emailedAt is null", org.id);
@@ -1067,6 +1073,25 @@ public class DemoSeeder {
         channel.active = false;
         channel.createdAt = now.minusSeconds(30 * 86400L);
         channel.persist();
+    }
+
+    /**
+     * A short list that came out of a spreadsheet, so that the activity and the inboxes show what
+     * an import looks like. Without estimates, so nobody's workload moves. It goes the way of a
+     * real import, which also runs its SQL on PostgreSQL wherever the demo data is seeded.
+     */
+    private void importTeamDay() {
+        LocalDate day = CAL.addWorkingDays(today, 25);
+        List<ImportRow> rows = List.of(
+                teamDay("Team day in the mountains", null, "priya@example.com", day),
+                teamDay("Book the hut", "Team day in the mountains", "Tom Becker", CAL.addWorkingDays(day, -15)),
+                teamDay("Pick two hiking routes", "Team day in the mountains", "Tom Becker", CAL.addWorkingDays(day, -5)),
+                teamDay("Ask who eats what", "Team day in the mountains", null, null));
+        importer.run(Membership.find(org.id, users.get("maya").id).orElseThrow(), project("INT-OPS"), new ImportRequest(rows, false, false));
+    }
+
+    private static ImportRow teamDay(String title, String parent, String assignee, LocalDate due) {
+        return new ImportRow(title, null, parent == null ? "Team day" : null, parent, assignee, null, Priority.LOW, null, null, due, false);
     }
 
     // --- checklists ---------------------------------------------------------------------------

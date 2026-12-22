@@ -303,6 +303,10 @@ public class NotificationMailer {
         if (n.projectId != null && n.taskId != null) {
             return "/projects/" + n.projectId + "/list?task=" + n.taskId;
         }
+        if (n.projectId != null && n.type == NotificationType.ASSIGNED) {
+            // Several tasks at once: the list with only the reader's own tasks.
+            return "/projects/" + n.projectId + "/list?mine=1";
+        }
         if (n.projectId != null) {
             return "/projects/" + n.projectId + "/overview";
         }

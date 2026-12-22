@@ -12,6 +12,8 @@ import com.projectplanner.report.ReportRange;
 import com.projectplanner.report.TimeReportService;
 import com.projectplanner.report.TimeReportService.Filter;
 import com.projectplanner.support.TestClock;
+import com.projectplanner.activity.ActivityEntry;
+import com.projectplanner.task.Task;
 import com.projectplanner.task.TaskDependency;
 import com.projectplanner.time.TimeEntry;
 import io.quarkus.narayana.jta.QuarkusTransaction;
@@ -100,6 +102,15 @@ class DemoSeederTest {
         given().auth().oauth2(token).get("/api/projects/" + portal + "/schedule-issues").then().statusCode(200)
                 .body("type", everyItem(equalTo("AFTER_PROJECT_END")))
                 .body("$", hasSize(2));
+
+        // Studio operations got a short list from a spreadsheet, as a real import: one entry, and one notification for Tom's two tasks.
+        QuarkusTransaction.requiringNew().run(() -> {
+            Long ops = Project.<Project>find("organisationId = ?1 and code = ?2", orgId.longValue(), "INT-OPS").firstResult().id;
+            Task hut = Task.find("projectId = ?1 and title = ?2", ops, "Book the hut").firstResult();
+            assertThat(((Task) Task.findById(hut.parentId)).title).isEqualTo("Team day in the mountains");
+            assertThat(ActivityEntry.count("projectId = ?1 and action = ?2", ops, "task.imported")).isEqualTo(1);
+            assertThat(Notification.count("projectId = ?1 and type = ?2 and userId = ?3", ops, NotificationType.ASSIGNED, hut.assigneeId)).isEqualTo(1);
+        });
 
         // The Acme plan has the baseline it was signed off with. Build and release are a week behind it,
         // and the loose end on the owner's plate came after it.
