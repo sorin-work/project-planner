@@ -9,6 +9,8 @@ export interface ClientInput {
   contactEmail?: string | null;
   notes?: string | null;
   archived?: boolean;
+  /** Null leaves it to the organisation's terms. */
+  paymentTermsDays?: number | null;
 }
 
 export interface MemberPatch {
@@ -32,7 +34,7 @@ export class OrgApi {
     return this.http.get<BackupStatus>('/api/backup-status');
   }
 
-  updateOrganisation(orgId: number, body: Partial<Organisation>): Observable<Organisation> {
+  updateOrganisation(orgId: number, body: Partial<Organisation> & { clearPaymentTerms?: boolean }): Observable<Organisation> {
     return this.http.patch<Organisation>(`/api/orgs/${orgId}`, body);
   }
 

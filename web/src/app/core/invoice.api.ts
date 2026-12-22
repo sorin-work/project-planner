@@ -24,7 +24,7 @@ export class InvoiceApi {
     return this.http.post<Invoice>(this.base(orgId), input);
   }
 
-  change(orgId: number, id: number, change: { taxRatePercent?: number; notes?: string }): Observable<Invoice> {
+  change(orgId: number, id: number, change: { taxRatePercent?: number; notes?: string; dueOn?: string; clearDueOn?: boolean }): Observable<Invoice> {
     return this.http.patch<Invoice>(`${this.base(orgId)}/${id}`, change);
   }
 
@@ -46,6 +46,14 @@ export class InvoiceApi {
 
   credit(orgId: number, id: number): Observable<Invoice> {
     return this.http.post<Invoice>(`${this.base(orgId)}/${id}/credit`, {});
+  }
+
+  addPayment(orgId: number, id: number, payment: { amountCents: number; paidOn: string; note?: string }): Observable<Invoice> {
+    return this.http.post<Invoice>(`${this.base(orgId)}/${id}/payments`, payment);
+  }
+
+  removePayment(orgId: number, id: number, paymentId: number): Observable<Invoice> {
+    return this.http.delete<Invoice>(`${this.base(orgId)}/${id}/payments/${paymentId}`);
   }
 
   csv(orgId: number, id: number): Observable<Blob> {
