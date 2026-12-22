@@ -465,7 +465,8 @@ class ProjectDuplicateTest {
         long wholeStatements = BigPlan.statementsFor(em, () -> duplicate(owner, source.projectId(),
                 Map.of("name", "Counted", "code", "SPLIT-3", "startDate", "2026-06-10", "keepAssignees", true)));
 
-        // Two rows to a statement: three phases, four tasks, two subtasks and two links need 2 + 2 + 1 + 1 of them instead of 4.
+        // Two rows to a statement: three phases, four tasks, two subtasks, the checklists
+        // of all six tasks and two links need 2 + 2 + 1 + 3 + 1 of them instead of 5.
         int usual = ProjectDuplicator.rowsPerStatement;
         ProjectDuplicator.rowsPerStatement = 2;
         long splitStatements;
@@ -477,7 +478,7 @@ class ProjectDuplicateTest {
             ProjectDuplicator.rowsPerStatement = usual;
         }
         assertThat(usual).isEqualTo(5000);
-        assertThat(splitStatements).isEqualTo(wholeStatements + 2);
+        assertThat(splitStatements).isEqualTo(wholeStatements + 4);
 
         assertThat(shape(owner, ids.get("split"))).isEqualTo(shape(owner, whole));
         assertThat(shape(owner, whole)).hasSize(6 + 3 + 2);

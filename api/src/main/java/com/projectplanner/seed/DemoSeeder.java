@@ -7,6 +7,7 @@ import com.projectplanner.baseline.Baseline;
 import com.projectplanner.baseline.BaselinePhase;
 import com.projectplanner.baseline.BaselineTask;
 import com.projectplanner.calendar.TimeOff;
+import com.projectplanner.checklist.ChecklistItem;
 import com.projectplanner.client.Client;
 import com.projectplanner.comment.Comment;
 import com.projectplanner.notification.Notification;
@@ -113,6 +114,7 @@ public class DemoSeeder {
         createBaseline();
         createTimesheets();
         createConversation();
+        createChecklists();
         // Whatever else the seeding notified people of (budget alerts, timesheets) is made up too.
         Notification.update("emailedAt = createdAt where organisationId = ?1 and emailedAt is null", org.id);
         LOG.infof("Seeded demo data in %d ms (%d tasks, %d time entries)", System.currentTimeMillis() - started,
@@ -894,6 +896,33 @@ public class DemoSeeder {
         activity.record(org.id, acme.id, booking.id, samir.id, "task.status", "Moved Booking and payments to in progress");
         activity.record(org.id, acme.id, auth.id, maya, "comment.added", "Maya Collins commented on Accounts and sign-in");
         activity.record(org.id, null, null, maya, "timesheet.approved", "Approved timesheets for the week of " + WorkCalendar.weekStart(today).minusWeeks(2));
+    }
+
+    // --- checklists ---------------------------------------------------------------------------
+
+    private void createChecklists() {
+        checklist(task("ACME-APP", "Booking and payments"), "samir", 3, "Test cards for a paid and a declined booking",
+                "Refund from the back office", "Receipt by mail", "Ask Ruth for the VAT number on the receipt", "Turn the feature flag on for the beta");
+        checklist(task("ACME-APP", "App store submission"), null, 0, "Screenshots in both sizes", "Privacy answers",
+                "Test account for the reviewers", "Release notes");
+        checklist(task("GLX-PORTAL", "Appointment booking"), "lena", 2, "Slots in the clinic's own time zone", "Cancel up to a day before",
+                "Reminder the evening before");
+    }
+
+    /** The first {@code done} items are ticked by {@code by}, one a day up to yesterday. */
+    private void checklist(Task task, String by, int done, String... texts) {
+        for (int i = 0; i < texts.length; i++) {
+            ChecklistItem item = new ChecklistItem();
+            item.taskId = task.id;
+            item.text = texts[i];
+            item.position = i;
+            if (i < done) {
+                item.done = true;
+                item.doneBy = users.get(by).id;
+                item.doneAt = now.minusSeconds((done - i) * 86400L);
+            }
+            item.persist();
+        }
     }
 
     private Task task(String projectCode, String title) {
