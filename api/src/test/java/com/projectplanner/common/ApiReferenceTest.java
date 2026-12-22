@@ -52,7 +52,7 @@ class ApiReferenceTest {
      * Sign-up and login, the forgotten password and invitation link endpoints, and the bytes of
      * an attachment, which a signed link stands in for the token for.
      */
-    private static final Set<String> PUBLIC = Set.of("AuthResource_signup", "AuthResource_login", "AuthResource_options",
+    private static final Set<String> PUBLIC = Set.of("AuthResource_signup", "AuthResource_login", "AuthResource_twoFactor", "AuthResource_options",
             "AuthResource_forgot", "AuthResource_reset", "AuthResource_invitation", "AuthResource_unsubscribe",
             "AttachmentContentResource_content");
     private static final String ERROR_BODY = "#/components/schemas/ApiError";
@@ -181,7 +181,7 @@ class ApiReferenceTest {
     void everyErrorIsAnApiError() {
         assertThat(document().at("/components/responses/Error/content/application~1json/schema/$ref").asText()).isEqualTo(ERROR_BODY);
         assertThat(fieldNames(document().at("/components/schemas/ApiError/properties")))
-                .containsExactlyInAnyOrder("status", "code", "message", "errors");
+                .containsExactlyInAnyOrder("status", "code", "message", "errors", "challenge");
 
         operations().forEach((id, operation) -> {
             JsonNode responses = operation.get("responses");

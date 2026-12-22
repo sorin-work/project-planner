@@ -17,6 +17,7 @@ const PAGES = [
   '/projects/7/list?task=2',
   '/projects/7/board',
   '/projects/7/timeline',
+  '/projects/7/expenses',
   '/projects/7/activity',
   '/projects/7/settings',
   '/time',

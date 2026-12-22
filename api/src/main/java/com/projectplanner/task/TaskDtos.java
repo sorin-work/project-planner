@@ -116,7 +116,9 @@ public final class TaskDtos {
                                TaskStatus status, Priority priority, BigDecimal estimateHours, LocalDate startDate,
                                LocalDate dueDate, Long assigneeId, String assigneeName, boolean milestone, int position,
                                Instant completedAt, Instant createdAt, Instant updatedAt,
-                               List<DependencyResponse> predecessors, int subtaskCount, double loggedHours) {
+                               List<DependencyResponse> predecessors, int subtaskCount,
+                               @Schema(description = "How many items of its checklist are ticked, out of checklistTotal.") int checklistDone,
+                               int checklistTotal, double loggedHours) {
     }
 
     public record DependencyResponse(long id, long predecessorId, long successorId, int lagDays, DependencyType type) {

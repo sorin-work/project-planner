@@ -16,7 +16,7 @@ class HealthStatusTest {
 
     private static Budget budget(Double hoursBurn) {
         return new Budget(BigDecimal.TEN, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ONE,
-                hoursBurn, null, BigDecimal.ZERO, null, null);
+                hoursBurn, null, BigDecimal.ZERO, null, null, BigDecimal.ZERO);
     }
 
     @Test

@@ -32,6 +32,9 @@ import { TaskPanel } from './task-panel';
         <a routerLink="list" routerLinkActive="active" ariaCurrentWhenActive="page">List</a>
         <a routerLink="board" routerLinkActive="active" ariaCurrentWhenActive="page">Board</a>
         <a routerLink="timeline" routerLinkActive="active" ariaCurrentWhenActive="page">Timeline</a>
+        @if (org.isTeam()) {
+          <a routerLink="expenses" routerLinkActive="active" ariaCurrentWhenActive="page">Expenses</a>
+        }
         <a routerLink="activity" routerLinkActive="active" ariaCurrentWhenActive="page">Activity</a>
         @if (org.canManage()) {
           <a routerLink="settings" routerLinkActive="active" ariaCurrentWhenActive="page">Settings</a>

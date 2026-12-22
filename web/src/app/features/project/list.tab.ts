@@ -9,6 +9,7 @@ import { OrgContext } from '../../core/org-context.service';
 import { formatRange, today } from '../../shared/dates';
 import { PRIORITIES, PRIORITY_LABELS, TASK_STATUSES, TASK_STATUS_LABELS, formatHours } from '../../shared/format';
 import { BulkBar } from './bulk-bar';
+import { ChecklistCount } from './checklist-count';
 import { injectOpenTask } from './open-task';
 import { ProjectStore } from './project.store';
 import { TaskFilter, assigneesOf, filterFromParams, filterRows, filterToParams, isFiltering } from './task-filter';
@@ -17,7 +18,7 @@ import { keepShown, pick, selectableIds } from './task-selection';
 
 @Component({
   selector: 'app-list-tab',
-  imports: [FormsModule, BulkBar],
+  imports: [FormsModule, BulkBar, ChecklistCount],
   template: `
     <div class="toolbar task-filters">
       <input type="search" class="compact" placeholder="Filter tasks…" aria-label="Filter tasks by text" [value]="filter().text"
@@ -89,6 +90,7 @@ import { keepShown, pick, selectableIds } from './task-selection';
                   @if (row.task.predecessors.length) {
                     <span class="muted small" title="Waits for other tasks">⛓ {{ row.task.predecessors.length }}</span>
                   }
+                  <app-checklist-count [task]="row.task" />
                 </td>
                 <td>
                   @if (org.isTeam()) {

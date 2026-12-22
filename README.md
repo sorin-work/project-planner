@@ -17,6 +17,10 @@ the point is knowing whether a project will land on time and on budget.
   further try from that address waits longer, up to five minutes. Other addresses are
   not held back, so somebody guessing never keeps the owner out, and a reset clears it. The app is served with a
   Content-Security-Policy. See [Sign-in limits and security headers](#sign-in-limits-and-security-headers).
+- **Two-factor sign-in**: anybody can turn on a second step in the settings. Signing in
+  then takes the password and a six-digit code from an authenticator app, set up with a QR
+  code that is drawn in the browser. Ten recovery codes, shown once, are for the day the
+  phone is gone. See [Two-factor sign-in](#two-factor-sign-in).
 - **Organisations and roles**: owners, managers, members and client viewers. Invite
   people by email; anyone who already has an account is added straight away, others
   join automatically when they sign up with the invited address. When the server
@@ -28,11 +32,11 @@ the point is knowing whether a project will land on time and on budget.
   `ACME-WEB`, status (planned, active, on hold, done), start and end dates, an hours
   budget, a money budget and an optional fixed hourly rate.
 - **Duplicate a project**: copy the plan of any project, a finished one included, into
-  a new one: phases, tasks with their subtasks, milestones, links with their lag,
+  a new one: phases, tasks with their subtasks and checklists, milestones, links with their lag,
   estimates, priorities, descriptions, budgets, colour and rate. You pick the day the
   copy begins on, and every date keeps its distance from the first day of the plan in
   working days, so tasks are as long as they were and links hold as they did. Every
-  task starts again as to do. Logged time, comments, notifications and activity are
+  task starts again as to do, with nothing ticked. Logged time, expenses, comments, notifications and activity are
   not copied, and neither are the client and the assignees unless you ask for them.
   The new project gets a code of its own, proposed and yours to change.
 - **Baselines**: save the dates of a plan under a name ("Signed off 3 March") on the
@@ -56,6 +60,11 @@ the point is knowing whether a project will land on time and on budget.
 - **Phases, tasks, subtasks and milestones** with estimates, assignees, start and due
   dates, priority and status. Subtasks are one level deep; milestones are single-day
   markers.
+- **Checklists** on a task, for the steps that are no tasks of their own: add with Enter,
+  tick, change, remove, and move with buttons or by dragging. Pasting several lines adds
+  one item each, without their bullets, numbers and boxes. The board and the list show
+  "✓ 3/5". Nothing in the plan counts them, and a task with open items can be done. Up
+  to 100 items a task; client viewers see them and cannot tick them.
 - **Dependencies** of four types: finish-to-start ("starts after Design ends"),
   start-to-start ("starts with Design"), finish-to-finish ("ends with Design") and
   start-to-finish ("ends before Design starts"), each with a lag in working days, or a lead when it is negative
@@ -200,8 +209,8 @@ the point is knowing whether a project will land on time and on budget.
   it: a member who leads a project gets the hours message, in the app and by mail, and
   never the money one. Each threshold is announced once. A burn that
   falls back under one (time deleted, the budget raised) can announce it again later.
-  The check runs when time is logged, changed, moved, deleted or a timer stops, and when
-  a budget or a rate changes. A project without a budget is never looked at.
+  The check runs when time is logged, changed, moved, deleted or a timer stops, when an
+  expense is added, changed or deleted, and when a budget or a rate changes. A project without a budget is never looked at.
 - **Schedule alerts**: owners and managers get a notification that opens the Overview
   when a project goes off track, and when its plan (the latest due date) now ends after
   the project's end date. Off track is announced once: only coming back on track takes
@@ -238,6 +247,14 @@ the point is knowing whether a project will land on time and on budget.
   narrowed to one of these, and has what is open in total per currency. An overdue
   invoice is told once to the owners and managers. Cancelling an invoice that was paid,
   in part or in full, says what has to be paid back.
+- **Expenses**: what a project cost apart from time (a flight, stock photos, fonts), on
+  its Expenses tab: the day, a category, what it was for, the amount and whether it is
+  billable. Everybody on the team adds, changes and deletes their own and sees nobody
+  else's, and no total. Owners and managers have everybody's, with what they come to and
+  a CSV for a range. A billable expense counts as spent against the money budget, in the
+  Overview, the project list, the dashboard and the budget alerts, and goes on the next
+  invoice of its period as a line of its own, for a fixed price project too. While it is
+  on an invoice or a draft it can't be changed.
 - **Backups**: with Docker, an optional service dumps the whole database once a day
   and keeps the last seven dumps, and the same script puts one back. See
   [Backup and restore](#backup-and-restore).
@@ -271,9 +288,9 @@ The API is organised by feature under `api/src/main/java/com/projectplanner`:
 `auth`, `org` (organisations, members, invitations, rates), `client`, `project`
 (projects and phases), `task` (tasks, dependencies, critical path and schedule
 issue endpoints), `time`
-(entries, timers, timesheets, CSV export), `workload`, `report` (project health,
+(entries, timers, timesheets, CSV export), `expense`, `invoice`, `workload`, `report` (project health,
 time and utilisation reports),
-`attachment`, `baseline`, `comment`, `notification`, `mail` (settings, the mails and the
+`attachment`, `baseline`, `checklist`, `comment`, `notification`, `mail` (settings, the mails and the
 thread that sends them), `activity`, `dashboard`, `search` and `seed`. Resources are thin;
 permission checks live in `OrgAccess`.
 
@@ -291,7 +308,7 @@ dependencies, so they are tested in isolation:
 | `ScheduleCheck`       | Lists what does not fit in a plan, with the rescheduler's link rule  |
 | `CriticalPath`        | Early/late start and finish, float and the critical tasks            |
 | `ProgressCalculator`  | Progress by estimate, planned vs earned hours, SPI, overdue counts   |
-| `BudgetCalculator`    | Hours and money burn against the budgets                             |
+| `BudgetCalculator`    | Hours and money burn, time and billable expenses, against the budgets |
 | `HealthStatus`        | Turns progress and burn into on track / at risk / off track          |
 | `BudgetThresholds`    | The 80% and 100% budget alerts, once each per burn, upwards only     |
 | `ScheduleAlertRule`   | When off track and a late end are announced, and when that is taken down |
@@ -303,19 +320,22 @@ dependencies, so they are tested in isolation:
 | `PaymentRule`         | Whether an issued invoice is open, partly paid, paid, overdue or cancelled, and its due date |
 | `RateResolver`        | Picks the hourly rate for a piece of time                            |
 | `MentionParser`       | Finds @handles in comments (and ignores email addresses)             |
+| `Totp`                | The codes of an authenticator app (RFC 6238), a step of tolerance either way, each step once |
+| `SecretBox`           | Encrypts a secret the database has to keep, with a key derived from `JWT_SECRET` for one use |
 | `CsvWriter`           | RFC 4180 CSV that neutralises spreadsheet formulas                   |
 
 Rows are locked in one order everywhere, so that two writes at the same moment wait for
 each other and never for each other in a circle: a membership or the organisation first,
 then the project (`Project.locked`, which reads it again under the lock), then its tasks
-and time entries. Every task write (create, change, move, delete, a link that pushes
+and time entries, and its expenses last. Every task write (create, change, move, delete, a link that pushes
 tasks) takes the project's row before it writes a task, as every time write does, and the
 budget and schedule alerts look at the project in that same transaction.
 
 Authentication is stateless: `POST /api/auth/login` returns an HS256 JWT signed with
 `JWT_SECRET`, which the web app keeps in `localStorage` and sends as
 `Authorization: Bearer …`. Roles are per organisation, so they are looked up on each
-request rather than stored in the token.
+request rather than stored in the token. With two-factor sign-in the login answers with a
+challenge instead, and `POST /api/auth/two-factor` takes it and a code for the token.
 
 On the web side, `core/` holds the API clients, auth and the current-organisation
 context; `features/` has one folder per page; the timeline lives in
@@ -357,6 +377,9 @@ which it waits for, and the last tasks of the Globex patient portal are due afte
 the client's deadline. The Acme booking app also has a baseline, "Signed off at
 kick-off", from which its build and release phases have slipped a week, so its timeline
 has grey bars to compare with and its Overview a launch that is late.
+
+The Acme booking app and the Northwind brand refresh have a few expenses, most of them
+billable, and the studio design system one that nobody is billed for.
 
 Priya leads the Acme booking app and Lena, a member, the studio design system, so the
 Lead column and "Led by me" have something to show when signing in as either of them.
@@ -622,6 +645,54 @@ To check the headers of a running stack:
 curl -sI http://localhost:5191/ | grep -iE 'content-security|nosniff|referrer'
 ```
 
+## Two-factor sign-in
+
+Settings asks for the password, shows a new secret as a QR code and as text, and turns
+two-factor sign-in on once the app's first code was right. The QR code is drawn as SVG by
+an encoder of our own (`shared/qr.ts`), which is loaded when it is needed: the secret goes
+to no other server. Turning it on ends every other session, so that none is left that never
+showed a code. Turning it off, and making new recovery codes, takes the password and a code.
+
+- The codes are what every authenticator app makes: RFC 6238 with SHA-1, six digits and
+  thirty seconds. The code before and the one after the current are taken too, for a clock
+  that is a little off. A code works once, also when two requests bring it at the same
+  moment: it is checked with the account's row locked, and only a later one counts after it.
+- A right password answers `401 two_factor_required` with a `challenge`. It is good for
+  five minutes and only for `POST /api/auth/two-factor`. It is signed with a key of its
+  own and is no login token. A new password, or turning two-factor on or off, ends it.
+- A password reset does not go around it: the sign-in after the reset asks for a code. No
+  other way in does either. Signing up makes a new account, accepting an invitation needs
+  a session, and a change of password gives a new token only to a session that has shown a
+  code already.
+- Wrong codes count like wrong passwords for the account and address
+  (see [above](#sign-in-limits-and-security-headers)), and the right password in between
+  does not start the count again. There are only a million codes, so for these the whole
+  account waits as well: after twenty wrong ones, from wherever they come, each further
+  code waits up to five minutes. Only somebody who has the password gets that far. If that
+  is not you, set a new password. Until then a recovery code still gets you in, since those
+  are too long to guess and do not wait for that count. A reset does not clear it.
+- The secret is in the database encrypted (AES-GCM) with a key derived from `JWT_SECRET`,
+  so a dump alone holds no secret that works. Of a recovery code only the hash is kept.
+
+**Somebody lost the phone and the recovery codes.** Whoever runs the server makes sure that
+it is really them and turns it off in the database:
+
+```bash
+docker compose exec db psql -U planner -d planner -c "update users set totp_secret = null, totp_enabled_at = null, totp_last_step = null, token_version = token_version + 1 where email = 'person@example.com'"
+```
+
+It has to say `UPDATE 1`; the email is stored in lower case. The password alone signs them
+in then, every session from before has ended, and they can turn it on again with the new
+phone.
+
+**Changing `JWT_SECRET`** signs everybody out and breaks the links in mails that stop
+notifications, and the server can no longer read the secrets of two-factor sign-in. Codes of
+the app are then refused with `409 two_factor_key_lost`, which the sign-in page explains.
+Recovery codes still work: sign in with one, turn two-factor off with a second one, and turn
+it on again. For somebody who has none, use the statement above. The same goes for a dump
+that is restored on a server with another `JWT_SECRET`, so keep the secret with the backups,
+but not in the same place.
+
 ## Backup and restore
 
 Everything is in two volumes: `db-data` for the database and `attachments` for the files
@@ -842,7 +913,7 @@ npm start
 | `DATABASE_URL`         | `jdbc:postgresql://localhost:5451/planner`    | api     |
 | `DATABASE_USER`        | `planner`                                     | api     |
 | `DATABASE_PASSWORD`    | `planner`                                     | api     |
-| `JWT_SECRET`           | a development value (min. 32 bytes)           | api     |
+| `JWT_SECRET`           | a development value (min. 32 bytes), see [what changing it does](#two-factor-sign-in) | api |
 | `JWT_TTL`              | `P7D` (ISO-8601 duration)                     | api     |
 | `SEED_DEMO`            | `false` (`true` in compose)                   | api     |
 | `API_DOCS`             | `false` (`true` in `.env.example`)            | api     |
@@ -901,6 +972,9 @@ Everything works from the keyboard, and what changes out of sight is read out:
   when that task was deleted, which is read out. In a text field Escape first leaves the
   field, so a comment that is being written is kept and the panel says so; the next
   Escape closes it. Escape in the mention suggestions only closes the suggestions.
+- **Checklist**: Enter adds an item and stays in the field. The buttons that move an item
+  up and down keep the focus, also at the ends, and each move is read out. Enter saves a
+  changed text and Escape leaves it as it was; the focus goes back to the button.
 - **Search**: Ctrl+K (Cmd+K on a Mac) opens it as a modal dialog. The focus stays in it,
   and goes back where it was when it closes.
 - **Several tasks in the list**: every box is labelled with its task, and Shift with Space
@@ -966,9 +1040,9 @@ workload and missing timesheet tests are plain JUnit tests and need no database.
 `@QuarkusTest` API tests start the application against H2 in PostgreSQL mode and run
 the same Flyway migrations as production.
 
-`QueryCountTest` counts the statements that the project list, the dashboard, the
-approval queue, the members, `/me` and a comment with a mention send, on an organisation
-of fifty projects with a thousand tasks and twenty thousand time entries on one of them
+`QueryCountTest` counts the statements that the project list, the dashboard, the tasks
+of a project, the approval queue, the members, `/me` and a comment with a mention send,
+on an organisation of fifty projects with a thousand tasks and twenty thousand time entries on one of them
 (`support/LargeOrganisation`, built by the test, not by the demo seed). The counts come
 from Hibernate's statistics, which are on in the test profile, and each has a fixed
 bound. A change that queries per row fails there instead of getting slow later. The
@@ -1083,6 +1157,9 @@ The rules that hold for every endpoint:
 - Login answers `429 too_many_attempts` after too many wrong passwords, with the
   seconds to wait in `Retry-After`, see
   [Sign-in limits](#sign-in-limits-and-security-headers).
+- For an account with two-factor sign-in, login answers `401 two_factor_required` with a
+  `challenge`, and `POST /api/auth/two-factor` takes that and a code, see
+  [Two-factor sign-in](#two-factor-sign-in).
 - Errors are JSON: `{ "status", "code", "message", "errors"? }`. The `code` is stable.
   The reference lists the codes of each endpoint and the ones that any endpoint can
   answer with.
@@ -1269,6 +1346,17 @@ An upload or a copy of files locks the organisation's row while it checks the sp
 writes, so uploads that arrive together are counted one after the other and never pass
 the limit between them. That row is taken before any membership or project row.
 
+Checklists: `GET` and `POST /tasks/{id}/checklist` list a task's items and add one or
+several at the end (`{ "items": [{ "text": "..." }] }`, all or none, `409 checklist_full`
+past 100). `PATCH /checklist-items/{id}` takes `done`, `text` or both,
+`POST /checklist-items/{id}/move` a `position` counted from 0 and answers with the whole
+list, and `DELETE` removes one. Every request is about one item, so two people ticking at
+once both count, and an item keeps who ticked it first and when. Every change holds the
+task's row while it reads and writes the list (`checklist_items`, `V42`), so nobody gets
+the same place twice. It takes no project row, and nothing is written to the activity
+log: a line for each tick would bury the rest. A task's answer has `checklistDone` and
+`checklistTotal`, from one grouped query for all the tasks in it.
+
 `GET /projects/{id}/schedule-issues` is open to everyone who can see the project and
 returns a list of `{ type, taskId, relatedTaskId?, days?, suggestedStart?, suggestedDue?, suggestionCauses?, linkType? }`,
 ordered by the date of the task:
@@ -1351,8 +1439,8 @@ otherwise). The rates are today's, through the same rate lookup as the reports. 
 line is priced once: its minutes at its rate, rounded half up to the cent, so that its
 hours times its rate are always its amount, on the page, on paper and in the CSV. The
 time report rounds every entry, so an invoice can differ from the report of the same
-entries with `approvedOnly` by a cent or so per line. Projects with a money budget and no hourly rate
-are fixed price and left out, and the draft's `leftOut` names them. Amounts are in cents
+entries with `approvedOnly` by a cent or so per line. The time of projects with a money budget and
+no hourly rate, which are fixed price, is left out, and the draft's `leftOut` names them. Amounts are in cents
 (`subtotalCents`, `taxCents`, `totalCents`, `rateCents`, `amountCents`), with the
 currency, the rates, the client's name and each line's project, task and person
 names copied onto the invoice, so that a later change of rate, currency, task or
@@ -1367,10 +1455,11 @@ line, and lose a line or be deleted, which releases the entries. `POST .../issue
 the next number of the organisation, under the lock on its row, so the numbers have
 no gaps and no doubles; after that every change answers `409 not_draft`. `POST
 .../credit` issues a credit note at once, with the next number and the lines negated,
-and releases the invoice's entries. A project with time on an invoice can't be deleted
+and releases the invoice's entries. A project with time or an expense on an invoice can't be deleted
 (`409 invoiced`), and a client with invoices is archived instead of deleted.
 `GET .../{id}/lines.csv` has the lines, escaped like every CSV the app writes, with the
-invoice's due date in the last column.
+invoice's due date and, last, the type of each line (`time` or `expense`) and the day of an
+expense.
 
 The due date (`dueOn`, `V43`) is fixed when the invoice is issued: the date typed on the
 draft (`PATCH` with `dueOn`, or `clearDueOn`), or the day of issue in the organisation's
@@ -1397,6 +1486,36 @@ were not announced yet, and sends the owners and managers one `INVOICE_OVERDUE` 
 opens the invoice (`notifications.invoice_id`), names no amount, and is in the app only
 unless somebody chooses mail. An invoice is announced once, also when it is paid and a
 payment is removed again.
+
+A draft also takes the billable expenses of the period that are on no line, those of
+fixed price projects included, and without any approval: one line each, of the `kind`
+`EXPENSE`, with the `date` and no `minutes` and no `rateCents`. The line does not say who
+spent it. An expense is linked to its line by a column of its own
+(`expenses.invoice_line_id`, `V44`) and released in the same three ways as time.
+
+### Expenses
+
+`/projects/{project}/expenses` is for the team (`403` for client viewers): `GET`, `POST`,
+and `PUT` and `DELETE` on `/{expense}`. A member's list has their own only, and an expense
+of somebody else answers `404`. Owners and managers have all of them and can add one for
+somebody else with `userId`. An expense is `date` (at most seven days ahead), `category`
+(`TRAVEL`, `ACCOMMODATION`, `MEALS`, `LICENCES`, `SOFTWARE`, `MATERIALS`, `SUPPLIERS` or
+`OTHER`), `description`, `amountCents` (more than zero, a million at most, in cents of the
+organisation's currency) and `billable`, which is on by default when the project has a
+client. A finished project takes no new ones and no changes (`400 project_done`), and one
+on an invoice or a draft can't be changed or deleted (`409 invoiced`).
+`GET /orgs/{org}/expenses.csv` with `from`, `to` and optionally `projectId` is for owners
+and managers.
+
+Nothing a member or a client viewer can read says what others spent. The money fields are
+left out for them as before, the activity log says that an expense was added and not what
+or how much, and the entry is only in the organisation's feed, which client viewers do not
+have. The health status of a project with a money budget and no hours budget goes by the
+money, so for them it is worked out from the time alone: otherwise adding an expense and
+watching at which amount the status turns would tell how much is left. So such a project
+can be off track for a manager and at risk for a member. The schedule alerts, which a
+member who leads the project gets, go by the time alone too, and owners and managers hear
+of the expenses from the budget alerts.
 
 ### Reports
 
