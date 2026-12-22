@@ -159,6 +159,10 @@ export const FIXTURES: FakeRoute[] = [
     { type: 'BUDGET_ALERT', delivery: 'OFF', byDefault: 'IN_APP' },
     { type: 'DAILY_SUMMARY', delivery: 'EMAIL', byDefault: 'EMAIL' },
   ] } },
+  { path: /^\/me\/tokens$/, body: [
+    { id: 1, name: 'Calendar script', lastFour: 'x7Qk', readOnly: false, createdAt: now, lastUsedAt: now, expiresAt: '2999-01-01T00:00:00Z' },
+    { id: 2, name: 'Old report', lastFour: 'b_2M', readOnly: true, createdAt: '2025-01-01T00:00:00Z', expiresAt: '2025-02-01T00:00:00Z' },
+  ] },
   { path: /^\/notifications\/unread-count$/, body: { count: 3 } },
   { path: /^\/notifications$/, body: NOTIFICATIONS },
   { path: /^\/orgs\/3$/, body: { id: 3, name: 'Brightline', currency: 'EUR', timezone: 'Europe/London', defaultHourlyRate: 90, role: 'OWNER', autoReminders: false } },
