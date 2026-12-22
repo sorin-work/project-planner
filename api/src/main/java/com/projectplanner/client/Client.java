@@ -32,6 +32,10 @@ public class Client extends PanacheEntityBase {
 
     public String notes;
 
+    /** Days from issuing an invoice to its due date. Null leaves it to the organisation's terms. */
+    @Column(name = "payment_terms_days")
+    public Integer paymentTermsDays;
+
     @Column(nullable = false)
     public boolean archived;
 
