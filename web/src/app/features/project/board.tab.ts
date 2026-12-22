@@ -7,6 +7,7 @@ import { formatDate } from '../../shared/dates';
 import { TASK_STATUSES, TASK_STATUS_LABELS, formatHours } from '../../shared/format';
 import { Avatar } from '../../shared/avatar';
 import { LabelChips } from '../../shared/label-chips';
+import { ChecklistCount } from './checklist-count';
 import { injectOpenTask } from './open-task';
 import { ProjectStore } from './project.store';
 
@@ -52,7 +53,7 @@ function direction(key: string): string {
 
 @Component({
   selector: 'app-board-tab',
-  imports: [Avatar, LabelChips],
+  imports: [Avatar, ChecklistCount, LabelChips],
   template: `
     @if (error()) {
       <p class="alert error" role="alert">{{ error() }}</p>
@@ -87,6 +88,9 @@ function direction(key: string): string {
                 }
                 @if (task.subtaskCount) {
                   <span class="small muted">☑ {{ task.subtaskCount }}</span>
+                }
+                @if (task.checklistTotal) {
+                  <app-checklist-count [task]="task" />
                 }
                 <span class="spacer"></span>
                 @if (task.assigneeName) {

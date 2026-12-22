@@ -1,6 +1,7 @@
 package com.projectplanner.task;
 
 import com.projectplanner.auth.User;
+import com.projectplanner.checklist.ChecklistItem;
 import com.projectplanner.label.LabelDtos.TaskLabelResponse;
 import com.projectplanner.label.TaskLabels;
 import com.projectplanner.task.TaskDtos.DependencyResponse;
@@ -40,6 +41,8 @@ public class TaskMapper {
         Map<Long, Integer> subtasks = new HashMap<>();
         Task.<Task>list("parentId in ?1", ids).forEach(t -> subtasks.merge(t.parentId, 1, Integer::sum));
 
+        Map<Long, ChecklistItem.Counts> checklists = ChecklistItem.countsOf(ids);
+
         Map<Long, Long> minutes = new HashMap<>();
         TimeEntry.getEntityManager()
                 .createQuery("select e.taskId, sum(e.minutes) from TimeEntry e where e.taskId in :ids group by e.taskId", Object[].class)
@@ -55,13 +58,16 @@ public class TaskMapper {
 
         Map<Long, List<TaskLabelResponse>> labels = taskLabels.of(ids);
 
-        return tasks.stream().map(t -> new TaskResponse(t.id, t.projectId, t.phaseId, t.parentId, t.title,
-                t.description, t.status, t.priority, t.estimateHours, t.startDate, t.dueDate, t.assigneeId,
-                t.assigneeId == null ? null : names.get(t.assigneeId), t.milestone, t.position,
-                t.completedAt, t.createdAt, t.updatedAt,
-                predecessors.getOrDefault(t.id, List.of()), subtasks.getOrDefault(t.id, 0),
-                Math.round(minutes.getOrDefault(t.id, 0L) / 60.0 * 100) / 100.0,
-                labels.getOrDefault(t.id, List.of()))).toList();
+        return tasks.stream().map(t -> {
+            ChecklistItem.Counts checklist = checklists.getOrDefault(t.id, ChecklistItem.Counts.NONE);
+            return new TaskResponse(t.id, t.projectId, t.phaseId, t.parentId, t.title,
+                    t.description, t.status, t.priority, t.estimateHours, t.startDate, t.dueDate, t.assigneeId,
+                    t.assigneeId == null ? null : names.get(t.assigneeId), t.milestone, t.position,
+                    t.completedAt, t.createdAt, t.updatedAt,
+                    predecessors.getOrDefault(t.id, List.of()), subtasks.getOrDefault(t.id, 0), checklist.done(), checklist.total(),
+                    Math.round(minutes.getOrDefault(t.id, 0L) / 60.0 * 100) / 100.0,
+                    labels.getOrDefault(t.id, List.of()));
+        }).toList();
     }
 
     public TaskResponse toResponse(Task task) {

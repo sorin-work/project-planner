@@ -24,7 +24,9 @@ public class HealthResource {
     }
 
     @GET
-    @Operation(summary = "Health of a project: progress, budget burn, overdue tasks and forecast")
+    @Operation(summary = "Health of a project: progress, budget burn, overdue tasks and forecast",
+            description = "A project with a money budget and no hours budget has a status that goes by the money. For members and "
+                    + "client viewers it is worked out without the expenses, which they do not see.")
     public ProjectHealth get(@PathParam("projectId") long projectId) {
         Project project = access.project(projectId);
         return health.health(project, access.member(project.organisationId));

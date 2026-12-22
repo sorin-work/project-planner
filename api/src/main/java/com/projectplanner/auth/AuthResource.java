@@ -6,6 +6,7 @@ import com.projectplanner.auth.AuthDtos.ForgotRequest;
 import com.projectplanner.auth.AuthDtos.LoginRequest;
 import com.projectplanner.auth.AuthDtos.ResetRequest;
 import com.projectplanner.auth.AuthDtos.SignupRequest;
+import com.projectplanner.auth.AuthDtos.TwoFactorRequest;
 import com.projectplanner.common.ApiException;
 import com.projectplanner.common.Fails;
 import com.projectplanner.mail.ClientThrottle;
@@ -89,8 +90,21 @@ public class AuthResource {
     @Operation(summary = "Log in",
             description = "Five wrong passwords for an account from one client address pass. After that each further try from that address for that account waits longer, counted from the last wrong one, up to five minutes. A try during the wait is refused before the password is checked, says how long to wait in Retry-After, and does not make the wait longer. Other addresses are not held back by it. After many wrong passwords for the account from all addresses, or from the address for all accounts, a new address gets one free try instead of five. A password reset clears all of it.")
     @Fails(status = 401, code = "invalid_credentials", when = "the email or the password is wrong")
+    @Fails(status = 401, code = "two_factor_required", when = "the password is right and the account has two-factor sign-in: send the challenge of this answer to POST /api/auth/two-factor with a code")
     @Fails(status = 429, code = "too_many_attempts", when = "there were too many wrong passwords for the account from this client address: wait for the seconds in Retry-After")
     public AuthResponse login(@Valid @NotNull LoginRequest request, @Context HttpServerRequest http) {
+        return auth.login(request, http.remoteAddress().hostAddress());
+    }
+
+    @POST
+    @Path("/two-factor")
+    @Operation(summary = "Finish signing in with a code",
+            description = "For an account with two-factor sign-in, after the login answered two_factor_required. Takes the code of the authenticator app, from thirty seconds early to thirty seconds late, or a recovery code. Each works once. Wrong codes count like wrong passwords, and after twenty of them for the account, codes of the app wait from every address, up to five minutes each. Recovery codes do not wait for that.")
+    @Fails(status = 401, code = "invalid_code", when = "the code is wrong or was used already. The challenge can be used again")
+    @Fails(status = 401, code = "challenge_expired", when = "the challenge is older than five minutes, is not one of this server, or the password or the two-factor sign-in changed since: log in again")
+    @Fails(status = 409, code = "two_factor_key_lost", when = "the server's JWT_SECRET was changed, so codes of the app cannot be checked. Recovery codes still work")
+    @Fails(status = 429, code = "too_many_attempts", when = "there were too many wrong passwords or codes: wait for the seconds in Retry-After")
+    public AuthResponse twoFactor(@Valid @NotNull TwoFactorRequest request, @Context HttpServerRequest http) {
         return auth.login(request, http.remoteAddress().hostAddress());
     }
 
@@ -111,7 +125,7 @@ public class AuthResource {
     @Path("/reset")
     @ResponseStatus(204)
     @Operation(summary = "Set a new password with the link from the mail",
-            description = "Every session of the account that was started before ends, and its other reset links stop working.")
+            description = "Every session of the account that was started before ends, and its other reset links stop working. Two-factor sign-in stays on: the next login asks for a code as before.")
     @Fails(status = 404, code = "mail_off", when = "the server sends no mail")
     @Fails(status = 400, code = "invalid_link", when = "the link expired or was already used")
     public void reset(@Valid @NotNull ResetRequest request) {

@@ -17,6 +17,7 @@ const PAGES = [
   '/projects/7/list?task=2',
   '/projects/7/board',
   '/projects/7/timeline',
+  '/projects/7/expenses',
   '/projects/7/activity',
   '/projects/7/settings',
   '/time',
@@ -113,6 +114,15 @@ describe('accessibility of the states that open, fail and change', () => {
     await harness.fixture.whenStable();
     expect(el.querySelector('.label-edit')).not.toBeNull();
     expect(missed).toEqual([]);
+    await expectNoAxeViolations(el);
+  }, 20_000);
+
+  it('finds nothing wrong with several tasks ticked in the list', async () => {
+    const { harness } = await render('/projects/7/list');
+    const el = harness.fixture.nativeElement as HTMLElement;
+    el.querySelectorAll<HTMLInputElement>('.task-pick').forEach((box) => box.click());
+    await harness.fixture.whenStable();
+    expect(el.querySelector('.bulk-bar form')).not.toBeNull();
     await expectNoAxeViolations(el);
   }, 20_000);
 

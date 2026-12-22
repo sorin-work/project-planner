@@ -22,6 +22,20 @@ export function messageOf(error: unknown): string {
   return 'Something went wrong';
 }
 
+/** The stable code of a failed request, null when the server did not answer with one. */
+export function codeOf(error: unknown): string | null {
+  return bodyOf(error)?.code ?? null;
+}
+
+/** What a right password is answered with when a code has to follow, null for any other error. */
+export function challengeOf(error: unknown): string | null {
+  return codeOf(error) === 'two_factor_required' ? (bodyOf(error)?.challenge ?? null) : null;
+}
+
+function bodyOf(error: unknown): Partial<ApiError> | null {
+  return error instanceof HttpErrorResponse ? (error.error as Partial<ApiError> | null) : null;
+}
+
 /** Field-level validation messages keyed by field name. */
 export function fieldErrors(error: unknown): Record<string, string> {
   const result: Record<string, string> = {};

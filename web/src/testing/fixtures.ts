@@ -1,7 +1,7 @@
 import { HttpRequest } from '@angular/common/http';
 import {
-  ActivityEntry, Attachment, Baseline, BaselineComparison, Client, Comment, CriticalPath, Dashboard, Invoice, InvoiceSummary, Member, Notification, Phase,
-  Project, ProjectHealth, ProjectListItem, ScheduleIssue, Task, TaskLabel, TimeEntry, Week, Workload,
+  ActivityEntry, Attachment, Baseline, BaselineComparison, ChecklistItem, Client, Comment, CriticalPath, Dashboard, Expense, Invoice, InvoiceSummary, Member,
+  Notification, Phase, Project, ProjectHealth, ProjectListItem, ScheduleIssue, Task, TaskLabel, TimeEntry, Week, Workload,
 } from '../app/core/models';
 import { addDays, today, weekStart } from '../app/shared/dates';
 import { FakeRoute } from './fake-api';
@@ -37,7 +37,7 @@ const LABELS: TaskLabel[] = [
 export const TASKS: Task[] = [
   task(1, 'Design', 0, 4, { phaseId: 11, status: 'IN_PROGRESS', assigneeId: 1, assigneeName: 'Ann Lee', labels: LABELS }),
   task(2, 'Build', 3, 9, {
-    phaseId: 11, assigneeId: 2, assigneeName: 'Bo Kim', subtaskCount: 1,
+    phaseId: 11, assigneeId: 2, assigneeName: 'Bo Kim', subtaskCount: 1, checklistDone: 1, checklistTotal: 2,
     predecessors: [{ id: 50, predecessorId: 1, successorId: 2, lagDays: 0, type: 'FS' }],
   }),
   task(3, 'Endpoints', 3, 4, { phaseId: 11, parentId: 2 }),
@@ -99,6 +99,13 @@ const ACTIVITY: ActivityEntry[] = [
   { id: 1, projectId: 7, taskId: 1, actorId: 1, actorName: 'Ann Lee', action: 'task.created', summary: 'Created task Design', createdAt: now },
 ];
 
+const EXPENSES: Expense[] = [
+  { id: 71, projectId: 7, userId: 2, userName: 'Bo Kim', date: day(1), category: 'LICENCES', description: 'Stock photos', amountCents: 12050,
+    billable: true, invoiced: false },
+  { id: 70, projectId: 7, userId: 1, userName: 'Ann Lee', date: day(0), category: 'TRAVEL', description: 'Train to the client', amountCents: 4900,
+    billable: true, invoiced: true },
+];
+
 const COMMENTS: Comment[] = [
   { id: 1, taskId: 2, authorId: 2, authorName: 'Bo Kim', authorHandle: 'bo', body: 'Started on the API, @ann', createdAt: now },
 ];
@@ -154,13 +161,18 @@ const MY_TASKS = {
   ],
 };
 
+const CHECKLIST: ChecklistItem[] = [
+  { id: 71, taskId: 2, text: 'Tell the client', done: true, doneById: 1, doneByName: 'Ann Lee', doneAt: now },
+  { id: 72, taskId: 2, text: 'Archive the folder', done: false },
+];
+
 /** Issued, late and paid in part. */
 export const INVOICE: Invoice = {
   id: 71, kind: 'INVOICE', status: 'ISSUED', number: 12, clientId: 5, clientName: 'Acme', periodFrom: '2026-01-01', periodTo: '2026-01-31',
   currency: 'EUR', groupBy: 'TASK', taxRatePercent: 0, subtotalCents: 100000, taxCents: 0, totalCents: 100000, createdAt: now,
   issuedAt: '2026-02-01T23:30:00Z', issuedOn: '2026-02-02', dueOn: '2026-02-16', state: 'OVERDUE', paidCents: 40000, openCents: 60000, toPayBackCents: 0,
   payments: [{ id: 81, amountCents: 40000, paidOn: '2026-02-10', note: 'First part', recordedByName: 'Ann Lee', createdAt: now }],
-  lines: [{ id: 91, position: 0, projectId: 7, projectName: 'WEB · Website', taskTitle: 'Design', description: 'Design', minutes: 600,
+  lines: [{ id: 91, position: 0, kind: 'TIME', projectId: 7, projectName: 'WEB · Website', taskTitle: 'Design', description: 'Design', minutes: 600,
     rateCents: 10000, amountCents: 100000 }],
 };
 
@@ -175,6 +187,7 @@ const taskFrom = (req: HttpRequest<unknown>) => TASKS.find((t) => req.url.endsWi
 
 export const FIXTURES: FakeRoute[] = [
   { path: /^\/me$/, body: ME },
+  { path: /^\/me\/two-factor$/, body: { on: true, since: '2026-03-01T09:00:00Z', recoveryCodesLeft: 8 } },
   { path: /^\/auth\/options$/, body: { mail: true, inviteLinkRequired: false } },
   { path: /^\/me\/notification-preferences$/, body: { mailAvailable: true, preferences: [
     { type: 'MENTIONED', delivery: 'EMAIL', byDefault: 'EMAIL' },
@@ -222,6 +235,7 @@ export const FIXTURES: FakeRoute[] = [
   { path: /^\/projects\/7\/baselines$/, body: [BASELINE] },
   { path: /^\/baselines\/31\/comparison$/, body: COMPARISON },
   { path: /^\/projects\/7\/health$/, body: HEALTH },
+  { path: /^\/projects\/7\/expenses$/, body: EXPENSES },
   { path: /^\/projects\/7\/activity$/, body: ACTIVITY },
   { path: /^\/projects\/7\/duplicate$/, body: { name: 'Website (copy)', code: 'WEB-2', startDate: day(7), phases: 1, tasks: 4,
     dependencies: 2, attachments: 1, attachmentBytes: 14336 } },
@@ -231,4 +245,5 @@ export const FIXTURES: FakeRoute[] = [
   { method: 'PATCH', path: /^\/tasks\/\d+$/, body: (req: HttpRequest<unknown>) => ({ task: { ...taskFrom(req), ...(req.body as object) }, rescheduled: [] }) },
   { path: /^\/tasks\/\d+\/comments$/, body: COMMENTS },
   { path: /^\/tasks\/\d+\/attachments$/, body: FILES },
+  { path: /^\/tasks\/\d+\/checklist$/, body: CHECKLIST },
 ];

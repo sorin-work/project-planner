@@ -160,14 +160,14 @@ public class ProjectResource {
     @Transactional
     @ResponseStatus(204)
     @Operation(summary = "Delete a project",
-            description = "For owners and managers. Its phases, tasks and logged time are deleted with it. A project with time on an invoice, a draft included, is kept.")
-    @Fails(status = 409, code = "invoiced", when = "time of the project is on an invoice or a draft")
+            description = "For owners and managers. Its phases, tasks, logged time and expenses are deleted with it. A project with time or an expense on an invoice, a draft included, is kept.")
+    @Fails(status = 409, code = "invoiced", when = "time or an expense of the project is on an invoice or a draft")
     public void delete(@PathParam("projectId") long projectId) {
         Project project = access.project(projectId);
         access.manageProject(project);
-        // Its entries would go with it, and an issued invoice must keep what it was made from.
+        // Its entries and expenses would go with it, and an issued invoice must keep what it was made from.
         if (com.projectplanner.invoice.InvoiceLine.count("projectId", project.id) > 0) {
-            throw ApiException.conflict("invoiced", "Time of this project is on an invoice. Archive it, or take it off the draft first.");
+            throw ApiException.conflict("invoiced", "Time or an expense of this project is on an invoice. Archive it, or take it off the draft first.");
         }
         // The rows go by the foreign keys; the files of the attachments go once the deletion is committed.
         attachmentFiles.deleteAfterCommit(Attachment.keysOfProject(project.id));
@@ -196,7 +196,7 @@ public class ProjectResource {
     @Operation(summary = "Copy the plan of a project into a new project",
             description = "For owners and managers. Phases, tasks, subtasks, milestones and links are copied, with every date at "
                     + "the same distance in working days from the first day of the plan, which lands on startDate. The new project "
-                    + "is planned and every task is to do. Logged time, comments, notifications and activity are not copied. "
+                    + "is planned and every task is to do. Logged time, expenses, comments, notifications and activity are not copied. "
                     + "Without clientId the copy is internal, and without keepAssignees nobody is assigned. The files attached to the tasks "
                     + "are only copied with copyAttachments.")
     @Fails(status = 400, code = "unknown_client", when = "clientId is not a client of this organisation")

@@ -8,8 +8,11 @@ import com.projectplanner.baseline.Baseline;
 import com.projectplanner.baseline.BaselinePhase;
 import com.projectplanner.baseline.BaselineTask;
 import com.projectplanner.calendar.TimeOff;
+import com.projectplanner.checklist.ChecklistItem;
 import com.projectplanner.client.Client;
 import com.projectplanner.comment.Comment;
+import com.projectplanner.expense.Expense;
+import com.projectplanner.expense.ExpenseCategory;
 import com.projectplanner.invoice.Invoice;
 import com.projectplanner.invoice.InvoiceDtos.DraftRequest;
 import com.projectplanner.invoice.InvoiceDtos.PaymentRequest;
@@ -123,6 +126,7 @@ public class DemoSeeder {
         createProjects();
         logTime();
         calibrateBudgets();
+        createExpenses();
         settleBudgetAlerts();
         createLooseEnds();
         createLabels();
@@ -130,6 +134,7 @@ public class DemoSeeder {
         createTimesheets();
         createInvoices();
         createConversation();
+        createChecklists();
         // Whatever else the seeding notified people of (budget alerts, timesheets) is made up too.
         Notification.update("emailedAt = createdAt where organisationId = ?1 and emailedAt is null", org.id);
         LOG.infof("Seeded demo data in %d ms (%d tasks, %d time entries)", System.currentTimeMillis() - started,
@@ -677,6 +682,35 @@ public class DemoSeeder {
     }
 
     /**
+     * A few expenses on two client projects that are well inside their budgets, where they move the
+     * money burn by a percent or so, and one on an internal project, which nobody is billed for.
+     */
+    private void createExpenses() {
+        Project acme = project("ACME-APP");
+        Project brand = project("NW-BRAND");
+        expense(acme, "tom", -70, ExpenseCategory.LICENCES, "Stock photos of the trails", 24000, true);
+        expense(acme, "priya", -34, ExpenseCategory.TRAVEL, "Train to the workshop with Acme", 11850, true);
+        expense(acme, "samir", -12, ExpenseCategory.SOFTWARE, "Map tiles for testing, one month", 4900, true);
+        expense(acme, "samir", -9, ExpenseCategory.MATERIALS, "Used phone to test on", 18900, false);
+        expense(brand, "tom", -40, ExpenseCategory.LICENCES, "Fonts for the brand book", 32000, true);
+        expense(project("INT-DS"), "lena", -20, ExpenseCategory.LICENCES, "Icon set licence", 7900, false);
+    }
+
+    private void expense(Project project, String who, int days, ExpenseCategory category, String description, long cents, boolean billable) {
+        Expense expense = new Expense();
+        expense.organisationId = org.id;
+        expense.projectId = project.id;
+        expense.userId = users.get(who).id;
+        expense.spentOn = CAL.onOrAfter(today.plusDays(days));
+        expense.category = category;
+        expense.description = description;
+        expense.amountCents = cents;
+        expense.billable = billable;
+        expense.createdAt = now.plusSeconds(days * 86400L);
+        expense.persist();
+    }
+
+    /**
      * The projects arrive with a year of time on them. Their alert levels start where their
      * burn is, so that the next hour logged does not announce something that happened months
      * ago. Only the patient portal, which is over its budget, has told the managers, two days ago.
@@ -983,6 +1017,33 @@ public class DemoSeeder {
         activity.record(org.id, acme.id, booking.id, samir.id, "task.status", "Moved Booking and payments to in progress");
         activity.record(org.id, acme.id, auth.id, maya, "comment.added", "Maya Collins commented on Accounts and sign-in");
         activity.record(org.id, null, null, maya, "timesheet.approved", "Approved timesheets for the week of " + WorkCalendar.weekStart(today).minusWeeks(2));
+    }
+
+    // --- checklists ---------------------------------------------------------------------------
+
+    private void createChecklists() {
+        checklist(task("ACME-APP", "Booking and payments"), "samir", 3, "Test cards for a paid and a declined booking",
+                "Refund from the back office", "Receipt by mail", "Ask Ruth for the VAT number on the receipt", "Turn the feature flag on for the beta");
+        checklist(task("ACME-APP", "App store submission"), null, 0, "Screenshots in both sizes", "Privacy answers",
+                "Test account for the reviewers", "Release notes");
+        checklist(task("GLX-PORTAL", "Appointment booking"), "lena", 2, "Slots in the clinic's own time zone", "Cancel up to a day before",
+                "Reminder the evening before");
+    }
+
+    /** The first {@code done} items are ticked by {@code by}, one a day up to yesterday. */
+    private void checklist(Task task, String by, int done, String... texts) {
+        for (int i = 0; i < texts.length; i++) {
+            ChecklistItem item = new ChecklistItem();
+            item.taskId = task.id;
+            item.text = texts[i];
+            item.position = i;
+            if (i < done) {
+                item.done = true;
+                item.doneBy = users.get(by).id;
+                item.doneAt = now.minusSeconds((done - i) * 86400L);
+            }
+            item.persist();
+        }
     }
 
     private Task task(String projectCode, String title) {
