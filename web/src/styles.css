@@ -1103,6 +1103,41 @@ select.compact {
   color: var(--muted);
 }
 
+/* An item can be long: its text wraps, and the tick and the buttons stay beside it. */
+.checklist .grow {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.checklist .grow label {
+  display: inline;
+  margin-right: 0.4rem;
+}
+
+.checklist li.dragging {
+  outline: 1px dashed var(--muted);
+}
+
+.drag-handle {
+  color: var(--muted);
+  cursor: grab;
+}
+
+.item-buttons {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.item-buttons .icon-button {
+  font-size: 0.9rem;
+  min-width: 1.6rem;
+}
+
+.item-buttons .icon-button[aria-disabled='true'] {
+  color: var(--muted);
+  cursor: default;
+}
+
 /* Schedule issues: a line under the link or the dates it is about. */
 .issue-note {
   color: var(--danger);
@@ -1999,6 +2034,27 @@ tr.context-row > td {
 .drop-target.over {
   border-color: var(--primary);
   background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+}
+
+/* Two-factor sign-in on the Settings page. */
+.qr-code {
+  display: block;
+  width: 13rem;
+  height: 13rem;
+  margin: 0.75rem 0;
+}
+
+.setup-key {
+  overflow-wrap: anywhere;
+}
+
+.recovery-codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.25rem 1rem;
+  margin: 0.75rem 0;
+  padding: 0;
+  list-style: none;
 }
 
 /* Invoices: the paper part is what the browser prints. */

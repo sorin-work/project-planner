@@ -33,9 +33,9 @@ import java.util.function.Function;
 
 /**
  * Copies the plan of a project into a new one: phases, tasks with their subtasks,
- * milestones and the links between them, moved to a new start. What happened in
+ * milestones, their checklists and the links between them, moved to a new start. What happened in
  * the source stays there: logged time, comments, notifications, activity and who
- * finished what. Every copied task starts again as to do.
+ * finished what. Every copied task starts again as to do, with nothing ticked.
  *
  * <p>The caller holds the transaction, so a copy is there as a whole or not at all.
  *
@@ -127,6 +127,7 @@ public class ProjectDuplicator {
         OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         Map<Long, Long> newPhase = copyPhases(phases, copy.id, shift);
         Map<Long, Long> newTask = copyTasks(tasks, copy.id, newPhase, shift, team, now);
+        copyChecklists(newTask);
         int links = copyDependencies(dependencies, newTask, now);
         // Files only when asked for: they take room, and a template rarely wants the old project's papers.
         AttachmentService.CopiedFiles files = request.copyAttachments() ? attachments.copy(copy.organisationId, newTask) : null;
@@ -226,6 +227,20 @@ public class ProjectDuplicator {
             }
         }
         return newIds;
+    }
+
+    /**
+     * The checklists, with every item open again: a list worth ticking off is part of what makes
+     * a template. The positions only have to keep their order, so they are taken as they are.
+     */
+    private void copyChecklists(Map<Long, Long> newTask) {
+        List<String> rows = new ArrayList<>();
+        newTask.forEach((source, copy) -> rows.add(row(source, copy)));
+        insert("""
+                insert into checklist_items (task_id, text, done, position)
+                select m.task_id, s.text, false, s.position
+                from checklist_items s join (values %s) as m (source_id, task_id) on m.source_id = s.task_id
+                """, rows);
     }
 
     /** The links between copied tasks, with their type and lag. Returns how many there were. */

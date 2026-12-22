@@ -4,6 +4,7 @@ import com.projectplanner.activity.ActivityLog;
 import com.projectplanner.auth.AuthDtos.AuthResponse;
 import com.projectplanner.auth.AuthDtos.LoginRequest;
 import com.projectplanner.auth.AuthDtos.SignupRequest;
+import com.projectplanner.auth.AuthDtos.TwoFactorRequest;
 import com.projectplanner.auth.AuthDtos.UserResponse;
 import com.projectplanner.common.ApiException;
 import com.projectplanner.mail.MailSettings;
@@ -30,10 +31,12 @@ public class AuthService {
     private final Invitations invitations;
     private final MailSettings mail;
     private final LoginLimits limits;
+    private final TwoFactor twoFactor;
     private final Clock clock;
 
     public AuthService(PasswordHasher hasher, TokenService tokens, ActivityLog activity, Invitations invitations,
-                       MailSettings mail, LoginLimits limits, Clock clock) {
+                       MailSettings mail, LoginLimits limits, TwoFactor twoFactor, Clock clock) {
+        this.twoFactor = twoFactor;
         this.limits = limits;
         this.hasher = hasher;
         this.tokens = tokens;
@@ -108,7 +111,8 @@ public class AuthService {
     /**
      * Signs in, within the limits of {@link LoginLimits}: only a wait of this account from this
      * client {@code address} refuses a try. An unknown email is checked against a dummy hash, so
-     * that the time of the answer does not say whether there is an account.
+     * that the time of the answer does not say whether there is an account. With two-factor
+     * sign-in a right password gets a challenge and no token.
      */
     public AuthResponse login(LoginRequest request, String address) {
         Instant now = clock.instant();
@@ -119,20 +123,36 @@ public class AuthService {
             throw wrongPassword();
         }
         User user = found.get();
-        limits.claim(user, address, now);
+        LoginLimits.Claim claim = limits.claim(user, address, now);
         if (!hasher.matches(request.password(), user.passwordHash)) {
             limits.failed(user, address, now);
             throw wrongPassword();
         }
+        if (user.totpEnabledAt != null) {
+            // Half of it was right. The failures before stay counted, or a known password
+            // would be a way to start the count of wrong codes again and again.
+            limits.release(claim);
+            throw twoFactor.required(user, now);
+        }
         limits.succeeded(user, address, now);
         return respond(user);
+    }
+
+    /** The second half, for an account with two-factor sign-in: the challenge of the first one and a code. */
+    public AuthResponse login(TwoFactorRequest request, String address) {
+        return respond(twoFactor.signIn(request.challenge(), request.code(), address));
     }
 
     private static ApiException wrongPassword() {
         return new ApiException(401, "invalid_credentials", "Email or password is incorrect");
     }
 
-    /** A new token for the user, with the user. What signing in answers with. */
+    /**
+     * A new token for the user, with the user. Only for somebody who showed everything the
+     * account asks for: a password and, with two-factor sign-in, a code. Whoever changes
+     * their password did so when they signed in, since turning two-factor on ended every
+     * session from before.
+     */
     public AuthResponse respond(User user) {
         TokenService.Token token = tokens.issue(user);
         return new AuthResponse(token.value(), token.expiresAt(), UserResponse.of(user));

@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { Attachment, AttachmentLink, Comment, Dependency, DependencyType, Priority, Task, TaskChange, TaskStatus } from './models';
+import { Attachment, AttachmentLink, ChecklistItem, Comment, Dependency, DependencyType, Priority, Task, TaskChange, TaskStatus } from './models';
 
 export interface NewTask {
   title: string;
@@ -97,6 +97,28 @@ export class TaskApi {
 
   deleteAttachment(id: number): Observable<void> {
     return this.http.delete<void>(`/api/attachments/${id}`);
+  }
+
+  checklist(taskId: number): Observable<ChecklistItem[]> {
+    return this.http.get<ChecklistItem[]>(`/api/tasks/${taskId}/checklist`);
+  }
+
+  /** Adds items at the end. The answer has the new ones only. */
+  addChecklistItems(taskId: number, texts: string[]): Observable<ChecklistItem[]> {
+    return this.http.post<ChecklistItem[]>(`/api/tasks/${taskId}/checklist`, { items: texts.map((text) => ({ text })) });
+  }
+
+  updateChecklistItem(id: number, change: { text?: string; done?: boolean }): Observable<ChecklistItem> {
+    return this.http.patch<ChecklistItem>(`/api/checklist-items/${id}`, change);
+  }
+
+  /** Moves an item to a place counted from 0. The answer is the whole list. */
+  moveChecklistItem(id: number, position: number): Observable<ChecklistItem[]> {
+    return this.http.post<ChecklistItem[]>(`/api/checklist-items/${id}/move`, { position });
+  }
+
+  deleteChecklistItem(id: number): Observable<void> {
+    return this.http.delete<void>(`/api/checklist-items/${id}`);
   }
 
   comments(taskId: number): Observable<Comment[]> {
