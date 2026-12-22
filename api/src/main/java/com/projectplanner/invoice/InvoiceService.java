@@ -4,6 +4,7 @@ import com.projectplanner.activity.ActivityLog;
 import com.projectplanner.auth.User;
 import com.projectplanner.client.Client;
 import com.projectplanner.common.ApiException;
+import com.projectplanner.expense.Expense;
 import com.projectplanner.invoice.InvoiceDtos.DraftChange;
 import com.projectplanner.invoice.InvoiceDtos.DraftRequest;
 import com.projectplanner.invoice.InvoiceDtos.InvoiceResponse;
@@ -35,12 +36,12 @@ import java.util.stream.Collectors;
 import static com.projectplanner.common.Text.blankToNull;
 
 /**
- * Invoices from approved, billable time.
+ * Invoices from approved, billable time and from billable expenses, which nobody approves.
  *
  * <p>Rows are locked in the order used everywhere: the organisation's first, then the
- * projects' by id, then their time entries'. An entry is taken under its lock and only while
- * it is on no line, so two drafts made at the same moment never take the same entry, and the
- * column it is linked by holds one line at most. Issuing takes the next number of the
+ * projects' by id, then their time entries', then their expenses'. An entry is taken under its
+ * lock and only while it is on no line, so two drafts made at the same moment never take the
+ * same entry, and the column it is linked by holds one line at most. An expense likewise. Issuing takes the next number of the
  * organisation under the lock on its row, so the numbers have no gaps and no doubles.
  *
  * <p>A draft can be changed: its tax rate and notes, the descriptions of its lines, and lines
@@ -62,7 +63,11 @@ public class InvoiceService {
         this.clock = clock;
     }
 
-    /** A project that does not fit an invoice built from hours: a money budget and no hourly rate. */
+    /**
+     * A project whose time does not fit an invoice built from hours: a money budget and no hourly
+     * rate. Its billable expenses are invoiced all the same: they come on top of the price, and
+     * one that is included in it is marked as not billable.
+     */
     static boolean fixedPrice(Project project) {
         return project.hourlyRate == null && project.budgetAmount != null;
     }
@@ -76,9 +81,11 @@ public class InvoiceService {
                 .withLock(LockModeType.PESSIMISTIC_WRITE).list();
         List<LeftOut> leftOut = new ArrayList<>();
         Map<Long, Project> billable = new LinkedHashMap<>();
+        Map<Long, Project> byId = new HashMap<>();
         for (Project project : projects) {
+            byId.put(project.id, project);
             if (fixedPrice(project)) {
-                leftOut.add(new LeftOut(project.id, project.name, "fixed price: a money budget and no hourly rate"));
+                leftOut.add(new LeftOut(project.id, project.name, "its hours: fixed price, a money budget and no hourly rate"));
             } else {
                 billable.put(project.id, project);
             }
@@ -91,9 +98,13 @@ public class InvoiceService {
                 .withLock(LockModeType.PESSIMISTIC_WRITE).list().stream()
                 .filter(e -> approved.approved(e.userId, e.entryDate))
                 .toList();
-        if (entries.isEmpty()) {
-            throw ApiException.conflict("nothing_to_invoice",
-                    "There is no approved billable time of " + client.name + " in that period that is not invoiced already");
+        List<Expense> expenses = byId.isEmpty() ? List.of() : Expense.<Expense>find(
+                        "organisationId = ?1 and projectId in ?2 and billable = true and invoiceLineId is null"
+                                + " and spentOn between ?3 and ?4 order by id", org.id, byId.keySet(), request.from(), request.to())
+                .withLock(LockModeType.PESSIMISTIC_WRITE).list();
+        if (entries.isEmpty() && expenses.isEmpty()) {
+            throw ApiException.conflict("nothing_to_invoice", "There is no approved billable time and no billable expense of "
+                    + client.name + " in that period that is not invoiced already");
         }
 
         Invoice invoice = new Invoice();
@@ -111,8 +122,10 @@ public class InvoiceService {
 
         RateBook rates = RateBook.load(org.id);
         Map<Long, String> people = new HashMap<>();
-        User.<User>list("id in ?1", entries.stream().map(e -> e.userId).collect(Collectors.toSet()))
-                .forEach(u -> people.put(u.id, u.name));
+        if (!entries.isEmpty()) {
+            User.<User>list("id in ?1", entries.stream().map(e -> e.userId).collect(Collectors.toSet()))
+                    .forEach(u -> people.put(u.id, u.name));
+        }
         Map<Long, String> tasks = new HashMap<>();
         var taskIds = entries.stream().map(e -> e.taskId).filter(Objects::nonNull).collect(Collectors.toSet());
         if (!taskIds.isEmpty()) {
@@ -149,13 +162,27 @@ public class InvoiceService {
             entriesOf.computeIfAbsent(line, l -> new ArrayList<>()).add(e);
         }
         List<InvoiceLine> ordered = new ArrayList<>(lines.values());
-        ordered.sort(Comparator.comparing((InvoiceLine l) -> l.projectName).thenComparing(l -> l.description));
+        Map<InvoiceLine, Expense> expenseOf = new HashMap<>();
+        for (Expense expense : expenses) {
+            InvoiceLine line = expenseLine(invoice, byId.get(expense.projectId), expense);
+            expenseOf.put(line, expense);
+            ordered.add(line);
+        }
+        // Per project its time first and then its expenses, by day.
+        ordered.sort(Comparator.comparing((InvoiceLine l) -> l.projectName).thenComparing(l -> l.kind)
+                .thenComparing(l -> l.spentOn, Comparator.nullsFirst(Comparator.naturalOrder())).thenComparing(l -> l.description));
         int position = 0;
         for (InvoiceLine line : ordered) {
-            line.amountCents = InvoiceMath.lineAmount(line.minutes, line.rateCents);
+            Expense expense = expenseOf.get(line);
+            if (expense == null) {
+                line.amountCents = InvoiceMath.lineAmount(line.minutes, line.rateCents);
+            }
             line.position = position++;
             line.persist();
-            for (TimeEntry e : entriesOf.get(line)) {
+            if (expense != null) {
+                expense.invoiceLineId = line.id;
+            }
+            for (TimeEntry e : entriesOf.getOrDefault(line, List.of())) {
                 e.invoiceLineId = line.id;
             }
         }
@@ -163,6 +190,19 @@ public class InvoiceService {
         activity.record(org.id, null, null, me.userId, "invoice.drafted",
                 "Drafted an invoice for " + client.name + " from " + invoice.periodFrom + " to " + invoice.periodTo);
         return response(invoice, ordered, leftOut);
+    }
+
+    /** One line for one expense. It does not say who spent it: that is not the client's business. */
+    private static InvoiceLine expenseLine(Invoice invoice, Project project, Expense expense) {
+        InvoiceLine line = new InvoiceLine();
+        line.invoiceId = invoice.id;
+        line.kind = InvoiceLineKind.EXPENSE;
+        line.projectId = project.id;
+        line.projectName = project.code + " · " + project.name;
+        line.description = expense.description;
+        line.spentOn = expense.spentOn;
+        line.amountCents = expense.amountCents;
+        return line;
     }
 
     public InvoiceResponse change(Membership me, long invoiceId, DraftChange change) {
@@ -186,19 +226,20 @@ public class InvoiceService {
         return response(invoice, linesOf(invoice.id), List.of());
     }
 
-    /** Takes a line off a draft. Its entries are on no invoice again. */
+    /** Takes a line off a draft. Its entries, or its expense, are on no invoice again. */
     public InvoiceResponse removeLine(Membership me, long invoiceId, long lineId) {
         lockOrganisation(me.organisationId);
         Invoice invoice = draftOf(me, invoiceId);
         InvoiceLine line = lineOf(invoice, lineId);
         TimeEntry.update("invoiceLineId = null where invoiceLineId = ?1", line.id);
+        Expense.update("invoiceLineId = null where invoiceLineId = ?1", line.id);
         line.delete();
         List<InvoiceLine> lines = linesOf(invoice.id);
         total(invoice, lines);
         return response(invoice, lines, List.of());
     }
 
-    /** Deletes a draft, which releases all its entries. */
+    /** Deletes a draft, which releases all its entries and expenses. */
     public void deleteDraft(Membership me, long invoiceId) {
         lockOrganisation(me.organisationId);
         Invoice invoice = draftOf(me, invoiceId);
@@ -225,8 +266,8 @@ public class InvoiceService {
 
     /**
      * Cancels an issued invoice with a credit note: the same lines with the amounts negated,
-     * issued at once with the next number. The entries of the invoice are released, so that
-     * the time can be invoiced again, correctly.
+     * issued at once with the next number. The entries and expenses of the invoice are released,
+     * so that they can be invoiced again, correctly.
      */
     public InvoiceResponse credit(Membership me, long invoiceId) {
         Organisation org = lockOrganisation(me.organisationId);
@@ -259,6 +300,8 @@ public class InvoiceService {
             InvoiceLine copy = new InvoiceLine();
             copy.invoiceId = note.id;
             copy.position = l.position;
+            copy.kind = l.kind;
+            copy.spentOn = l.spentOn;
             copy.projectId = l.projectId;
             copy.projectName = l.projectName;
             copy.taskTitle = l.taskTitle;
@@ -338,9 +381,10 @@ public class InvoiceService {
         return highest == null ? 1 : highest + 1;
     }
 
-    /** The entries of an invoice's lines are on no invoice again. */
+    /** The entries and expenses of an invoice's lines are on no invoice again. */
     private static void release(long invoiceId) {
         TimeEntry.update("invoiceLineId = null where invoiceLineId in (select l.id from InvoiceLine l where l.invoiceId = ?1)", invoiceId);
+        Expense.update("invoiceLineId = null where invoiceLineId in (select l.id from InvoiceLine l where l.invoiceId = ?1)", invoiceId);
     }
 
     private static void total(Invoice invoice, List<InvoiceLine> lines) {

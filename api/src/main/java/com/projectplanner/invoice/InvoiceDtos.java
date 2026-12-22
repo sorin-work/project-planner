@@ -32,13 +32,16 @@ public final class InvoiceDtos {
     public record LineChange(@NotBlank @Size(max = 500) String description) {
     }
 
+    /** A line of time has minutes and a rate. An expense has a date, and neither of them. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record LineResponse(long id, int position, Long projectId, String projectName, String taskTitle, String personName,
-                               String description, int minutes, long rateCents, long amountCents) {
+    public record LineResponse(long id, int position, InvoiceLineKind kind, Long projectId, String projectName, String taskTitle,
+                               String personName, String description, LocalDate date, Integer minutes, Long rateCents,
+                               long amountCents) {
 
         static LineResponse of(InvoiceLine l) {
-            return new LineResponse(l.id, l.position, l.projectId, l.projectName, l.taskTitle, l.personName, l.description,
-                    l.minutes, l.rateCents, l.amountCents);
+            boolean time = l.kind == InvoiceLineKind.TIME;
+            return new LineResponse(l.id, l.position, l.kind, l.projectId, l.projectName, l.taskTitle, l.personName, l.description,
+                    l.spentOn, time ? l.minutes : null, time ? l.rateCents : null, l.amountCents);
         }
     }
 

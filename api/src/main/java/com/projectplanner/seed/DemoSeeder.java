@@ -9,6 +9,8 @@ import com.projectplanner.baseline.BaselineTask;
 import com.projectplanner.calendar.TimeOff;
 import com.projectplanner.client.Client;
 import com.projectplanner.comment.Comment;
+import com.projectplanner.expense.Expense;
+import com.projectplanner.expense.ExpenseCategory;
 import com.projectplanner.notification.Notification;
 import com.projectplanner.notification.NotificationType;
 import com.projectplanner.notification.Notifier;
@@ -108,6 +110,7 @@ public class DemoSeeder {
         createProjects();
         logTime();
         calibrateBudgets();
+        createExpenses();
         settleBudgetAlerts();
         createLooseEnds();
         createBaseline();
@@ -657,6 +660,35 @@ public class DemoSeeder {
                 }
             }
         }
+    }
+
+    /**
+     * A few expenses on two client projects that are well inside their budgets, where they move the
+     * money burn by a percent or so, and one on an internal project, which nobody is billed for.
+     */
+    private void createExpenses() {
+        Project acme = project("ACME-APP");
+        Project brand = project("NW-BRAND");
+        expense(acme, "tom", -70, ExpenseCategory.LICENCES, "Stock photos of the trails", 24000, true);
+        expense(acme, "priya", -34, ExpenseCategory.TRAVEL, "Train to the workshop with Acme", 11850, true);
+        expense(acme, "samir", -12, ExpenseCategory.SOFTWARE, "Map tiles for testing, one month", 4900, true);
+        expense(acme, "samir", -9, ExpenseCategory.MATERIALS, "Used phone to test on", 18900, false);
+        expense(brand, "tom", -40, ExpenseCategory.LICENCES, "Fonts for the brand book", 32000, true);
+        expense(project("INT-DS"), "lena", -20, ExpenseCategory.LICENCES, "Icon set licence", 7900, false);
+    }
+
+    private void expense(Project project, String who, int days, ExpenseCategory category, String description, long cents, boolean billable) {
+        Expense expense = new Expense();
+        expense.organisationId = org.id;
+        expense.projectId = project.id;
+        expense.userId = users.get(who).id;
+        expense.spentOn = CAL.onOrAfter(today.plusDays(days));
+        expense.category = category;
+        expense.description = description;
+        expense.amountCents = cents;
+        expense.billable = billable;
+        expense.createdAt = now.plusSeconds(days * 86400L);
+        expense.persist();
     }
 
     /**
