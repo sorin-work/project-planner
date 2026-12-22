@@ -79,7 +79,8 @@ public class ChatSender {
             // Closed unread, which drops the connection when there is more to come.
             response.body().close();
             return result(response.statusCode(), response.headers().firstValue("Retry-After").orElse(null));
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
+            // Whatever the client throws is an outcome too: one odd channel must not end the round of the others.
             return Result.failed(ChatFailure.UNREACHABLE);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
