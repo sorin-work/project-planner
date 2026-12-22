@@ -83,6 +83,17 @@ the point is knowing whether a project will land on time and on budget.
   timeline (Gantt) with dependency arrows, the critical path, today line, collapsible
   phases and day/week/month zoom. Dependencies with a schedule issue are drawn red
   and dashed, and the toolbar counts the issues and lists them.
+- **Portfolio timeline**: every project of the organisation on one page, for "can we
+  start in March?". A row per project, grouped by client or by lead, with a bar from its
+  first start (the project's or a task's, whichever is earlier) to the last due date of
+  a task, in the colour of its health with the health in words beside it. A flag marks
+  the project's end date, what runs past it is striped and says how many working days it
+  is late, and the milestones are diamonds, solid once done. Status, client and lead
+  filters, the grouping and the zoom (week, month, quarter) are in the address, and
+  finished projects are hidden to begin with. A project without dates keeps its row,
+  which says what is missing and links to its tasks. A click on a bar opens the timeline
+  of that project, and nothing can be moved here. The same facts are in a table below.
+  Client viewers see the projects of their client, without the leads.
 - **Editing on the timeline**: drag a bar to move it, drag either end to change its
   start or due date, drag the dot after a bar onto another bar to make that one wait
   for it, and click an arrow to remove the link. After a link is dropped, a small menu
@@ -256,7 +267,7 @@ The API is organised by feature under `api/src/main/java/com/projectplanner`:
 `auth`, `org` (organisations, members, invitations, rates), `client`, `project`
 (projects and phases), `task` (tasks, dependencies, critical path and schedule
 issue endpoints), `time`
-(entries, timers, timesheets, CSV export), `workload`, `report` (project health,
+(entries, timers, timesheets, CSV export), `workload`, `report` (project health, the portfolio,
 time and utilisation reports),
 `attachment`, `baseline`, `comment`, `notification`, `mail` (settings, the mails and the
 thread that sends them), `activity`, `dashboard`, `search` and `seed`. Resources are thin;
@@ -900,6 +911,10 @@ Everything works from the keyboard, and what changes out of sight is read out:
   and saved as one move, which is read out once with the task's new dates. Every bar says in its label how
   it compares with the baseline being compared against, and every arrow says how its
   task waits.
+- **Portfolio timeline**: every bar is a link that Tab reaches, and its name says all that
+  it shows: client, health, dates, how late it is, progress and milestones. Below the
+  chart is a table with the same facts and a link for every project, those without a bar
+  included.
 - **Weekly grid**: the arrow keys move between cells, and Enter saves and moves down.
   Each save, and each refusal, is read out.
 - **Files**: "Attach files" is a button that opens the file picker, so dropping is not the
@@ -944,7 +959,7 @@ workload and missing timesheet tests are plain JUnit tests and need no database.
 `@QuarkusTest` API tests start the application against H2 in PostgreSQL mode and run
 the same Flyway migrations as production.
 
-`QueryCountTest` counts the statements that the project list, the dashboard, the
+`QueryCountTest` counts the statements that the project list, the portfolio, the dashboard, the
 approval queue, the members, `/me` and a comment with a mention send, on an organisation
 of fifty projects with a thousand tasks and twenty thousand time entries on one of them
 (`support/LargeOrganisation`, built by the test, not by the demo seed). The counts come
