@@ -79,6 +79,32 @@ class QueryCountTest {
     }
 
     @Test
+    void anApiTokenCostsAsMuchAsALogin() {
+        // Looking the token up takes the place of the session check. When it was last used is
+        // written by the first request, and then not again for an hour.
+        Account owner = org.owner();
+        String token = owner.as().body(Map.of("name", "Counting", "readOnly", true, "expiresInDays", 30))
+                .post("/api/me/tokens").then().statusCode(201).extract().path("token");
+        Account script = new Account(token, owner.userId(), owner.email(), owner.handle(), owner.orgId());
+        assertThat(statements(script, r -> r.get(orgPath("/projects"))))
+                .isEqualTo(statements(owner, r -> r.get(orgPath("/projects"))));
+    }
+
+    @Test
+    void thePortfolioDoesNotGrowWithTheProjects() {
+        // The session check, the caller, the projects, their tasks (once, for the health and for the
+        // dates), the organisation, the rates (three), the holidays, the time, the expenses and the clients.
+        // With a lead on any of them one more, as in the list.
+        for (Account who : java.util.List.of(org.owner(), org.members().getFirst(), org.clientViewer())) {
+            assertThat(statements(who, r -> r.get(orgPath("/portfolio")))).isLessThanOrEqualTo(12);
+        }
+        Account small = Api.signup("Pia Small");
+        Api.createProject(small, "ONE", Api.createClient(small, "Small client"));
+        assertThat(statements(small, r -> r.get("/api/orgs/" + small.orgId() + "/portfolio")))
+                .isEqualTo(statements(org.owner(), r -> r.get(orgPath("/portfolio"))));
+    }
+
+    @Test
     void theDashboardDoesNotGrowWithTheProjects() {
         // 24 since the missing timesheets count capacity per week: the time off of last week is one more.
         // 25 since the expenses of the active projects count as spent: one grouped query.
@@ -130,6 +156,30 @@ class QueryCountTest {
         assertThat(statements(org.owner(), r -> r.get("/api/me"))).isLessThanOrEqualTo(4);
         assertThat(statements(org.owner(), r -> r.body(Map.of("body", "Over to @" + org.manager().handle()))
                 .post("/api/tasks/" + org.bigProjectTaskId() + "/comments"))).isLessThanOrEqualTo(12);
+    }
+
+    @Test
+    void theChatChannelsAreAskedForOnceWhateverTheirNumber() {
+        Account owner = Api.signup("Chat Owner");
+        long projectId = Api.createProject(owner, "CHATQ");
+        String path = "/api/orgs/" + owner.orgId() + "/chat-channels";
+        java.util.function.LongSupplier finishing = () -> {
+            long task = Api.createTask(owner, projectId, Map.of("title", "Step"));
+            Statistics statistics = sessionFactory.getStatistics();
+            statistics.clear();
+            owner.as().body(Map.of("status", "DONE")).patch("/api/tasks/" + task).then().statusCode(200);
+            return statistics.getPrepareStatementCount();
+        };
+        finishing.getAsLong();
+        long none = finishing.getAsLong();
+        for (int i = 0; i < 3; i++) {
+            owner.as().body(Map.of("kind", "SLACK", "name", "#chat-" + i, "projectId", projectId,
+                    "address", "https://hooks.slack.com/services/T0TEST/B0TEST/" + java.util.UUID.randomUUID().toString().replace("-", "")))
+                    .post(path).then().statusCode(201);
+        }
+        // Only the line for each of them more, and the list is the channels and their projects.
+        assertThat(finishing.getAsLong()).isEqualTo(none + 3);
+        assertThat(statements(owner, r -> r.get(path))).isLessThanOrEqualTo(4);
     }
 
     @Test

@@ -104,7 +104,7 @@ public class TwoFactor {
         return new TwoFactorSetup(secret, uri(user.email, secret));
     }
 
-    /** Turns it on with the first code, and ends every session that was started before. */
+    /** Turns it on with the first code, and ends every session that was started before and every API token. */
     TurnedOn turnOn(User user, String password, String code, String address) {
         requireOff(user);
         Instant now = clock.instant();
@@ -120,6 +120,8 @@ public class TwoFactor {
             locked.totpEnabledAt = now;
             // Under the lock and freshly read, so nobody else's count is lost.
             locked.tokenVersion++;
+            // Somebody who got in before may have made one, and it would go on without a code.
+            ApiToken.revokeAll(locked.id);
             return new TurnedOn(locked, RecoveryCode.replaceAll(locked.id));
         });
     }

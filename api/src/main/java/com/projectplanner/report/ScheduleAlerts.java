@@ -1,5 +1,7 @@
 package com.projectplanner.report;
 
+import com.projectplanner.chat.ChatEvent;
+import com.projectplanner.chat.ChatPoster;
 import com.projectplanner.notification.NotificationType;
 import com.projectplanner.notification.Notifier;
 import com.projectplanner.org.Membership;
@@ -21,6 +23,7 @@ import jakarta.persistence.LockModeType;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -36,11 +39,13 @@ public class ScheduleAlerts {
 
     private final ProjectHealthService health;
     private final Notifier notifier;
+    private final ChatPoster chat;
     private final Clock clock;
 
-    public ScheduleAlerts(ProjectHealthService health, Notifier notifier, Clock clock) {
+    public ScheduleAlerts(ProjectHealthService health, Notifier notifier, ChatPoster chat, Clock clock) {
         this.health = health;
         this.notifier = notifier;
+        this.chat = chat;
         this.clock = clock;
     }
 
@@ -124,18 +129,20 @@ public class ScheduleAlerts {
         // lead and the owners. A member who leads hears of it too, since there are no amounts in it.
         // No actor: whoever moved the task hears of it too.
         List<Long> managers = BudgetAlerts.hearAboutHours(project, Membership.forOrganisation(project.organisationId));
-        int alerts = 0;
+        List<String> messages = new ArrayList<>();
         if (step.announceOffTrack()) {
-            notifier.notifyAll(managers, project.organisationId, null, NotificationType.SCHEDULE_ALERT,
-                    offTrackMessage(project), project.id, null);
-            alerts++;
+            messages.add(offTrackMessage(project));
         }
         if (step.announceLateEnd()) {
-            notifier.notifyAll(managers, project.organisationId, null, NotificationType.SCHEDULE_ALERT,
-                    lateEndMessage(project, h.forecastEnd()), project.id, null);
-            alerts++;
+            messages.add(lateEndMessage(project, h.forecastEnd()));
         }
-        return alerts;
+        for (String message : messages) {
+            notifier.notifyAll(managers, project.organisationId, null, NotificationType.SCHEDULE_ALERT, message, project.id, null);
+        }
+        // Once per channel, whoever is notified.
+        chat.post(project.organisationId, project.id,
+                messages.stream().map(m -> ChatPoster.aboutProject(project, ChatEvent.SCHEDULE, m)).toList());
+        return messages.size();
     }
 
     static String offTrackMessage(Project project) {

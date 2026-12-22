@@ -2,6 +2,7 @@ package com.projectplanner.task;
 
 import com.projectplanner.activity.ActivityLog;
 import com.projectplanner.auth.User;
+import com.projectplanner.chat.ChatPoster;
 import com.projectplanner.common.ApiException;
 import com.projectplanner.notification.NotificationType;
 import com.projectplanner.notification.Notifier;
@@ -47,9 +48,11 @@ public class BulkTasks {
     private final Notifier notifier;
     private final Clock clock;
     private final Event<PlanChanged> planChanged;
+    private final ChatPoster chat;
 
     public BulkTasks(TaskService tasks, TaskMapper mapper, ActivityLog activity, Notifier notifier, Clock clock,
-                     Event<PlanChanged> planChanged) {
+                     Event<PlanChanged> planChanged, ChatPoster chat) {
+        this.chat = chat;
         this.tasks = tasks;
         this.mapper = mapper;
         this.activity = activity;
@@ -130,6 +133,9 @@ public class BulkTasks {
         Instant now = Instant.now(clock);
         changed.forEach(t -> TaskService.setStatus(t, status, now));
         record(me, project, changed, "task.status", "Moved ", " to " + TaskService.label(status));
+        if (status == TaskStatus.DONE) {
+            chat.tasksDone(project, changed, me.userId);
+        }
         return changed;
     }
 

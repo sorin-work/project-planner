@@ -2,12 +2,17 @@ package com.projectplanner.seed;
 
 import com.projectplanner.activity.ActivityEntry;
 import com.projectplanner.activity.ActivityLog;
+import com.projectplanner.auth.ApiToken;
 import com.projectplanner.auth.PasswordHasher;
 import com.projectplanner.auth.User;
 import com.projectplanner.baseline.Baseline;
 import com.projectplanner.baseline.BaselinePhase;
 import com.projectplanner.baseline.BaselineTask;
 import com.projectplanner.calendar.TimeOff;
+import com.projectplanner.chat.ChatAddresses;
+import com.projectplanner.chat.ChatChannel;
+import com.projectplanner.chat.ChatEvent;
+import com.projectplanner.chat.ChatKind;
 import com.projectplanner.checklist.ChecklistItem;
 import com.projectplanner.client.Client;
 import com.projectplanner.comment.Comment;
@@ -22,6 +27,7 @@ import com.projectplanner.invoice.PaymentRule;
 import com.projectplanner.label.Label;
 import com.projectplanner.label.LabelColor;
 import com.projectplanner.label.TaskLabel;
+import com.projectplanner.mail.LinkToken;
 import com.projectplanner.notification.Notification;
 import com.projectplanner.notification.NotificationType;
 import com.projectplanner.notification.Notifier;
@@ -52,11 +58,13 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
 import java.math.BigDecimal;
+import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -86,6 +94,7 @@ public class DemoSeeder {
     private final TaskImporter importer;
     private final InvoiceService invoices;
     private final InvoicePayments payments;
+    private final ChatAddresses chatAddresses;
     private final Clock clock;
 
     private final Random random = new Random(20251110L);
@@ -98,7 +107,7 @@ public class DemoSeeder {
 
     public DemoSeeder(@ConfigProperty(name = "planner.seed-demo") boolean enabled, PasswordHasher hasher,
                       ActivityLog activity, Notifier notifier, BudgetAlerts budgetAlerts,
-                      InvoiceService invoices, InvoicePayments payments, TaskImporter importer, Clock clock) {
+                      InvoiceService invoices, InvoicePayments payments, TaskImporter importer, ChatAddresses chatAddresses, Clock clock) {
         this.importer = importer;
         this.enabled = enabled;
         this.hasher = hasher;
@@ -107,6 +116,7 @@ public class DemoSeeder {
         this.budgetAlerts = budgetAlerts;
         this.invoices = invoices;
         this.payments = payments;
+        this.chatAddresses = chatAddresses;
         this.clock = clock;
     }
 
@@ -128,6 +138,7 @@ public class DemoSeeder {
 
         createOrganisation();
         createClients();
+        createApiTokens();
         createProjects();
         logTime();
         calibrateBudgets();
@@ -139,6 +150,7 @@ public class DemoSeeder {
         createTimesheets();
         createInvoices();
         createConversation();
+        createChatChannel();
         importTeamDay();
         createChecklists();
         // Whatever else the seeding notified people of (budget alerts, timesheets) is made up too.
@@ -221,6 +233,26 @@ public class DemoSeeder {
         client.persist();
         clients.put(key, client);
         return client;
+    }
+
+    /** For the list on Maya's settings page. Nobody has these tokens: only the hash of a random one is kept, as for any other. */
+    private void createApiTokens() {
+        apiToken("Calendar to timesheet", false, 60, 90, now.minusSeconds(3 * 3600));
+        apiToken("Weekly report", true, 20, 365, now.minusSeconds(4L * 86400));
+    }
+
+    private void apiToken(String name, boolean readOnly, int madeDaysAgo, int days, Instant lastUsed) {
+        String value = LinkToken.create().value();
+        ApiToken token = new ApiToken();
+        token.userId = users.get("maya").id;
+        token.name = name;
+        token.tokenHash = LinkToken.hash(value);
+        token.lastFour = value.substring(value.length() - 4);
+        token.readOnly = readOnly;
+        token.createdAt = now.minusSeconds(madeDaysAgo * 86400L);
+        token.lastUsedAt = lastUsed;
+        token.expiresAt = token.createdAt.plusSeconds(days * 86400L);
+        token.persist();
     }
 
     // --- projects ---------------------------------------------------------------------------
@@ -1023,6 +1055,24 @@ public class DemoSeeder {
         activity.record(org.id, acme.id, booking.id, samir.id, "task.status", "Moved Booking and payments to in progress");
         activity.record(org.id, acme.id, auth.id, maya, "comment.added", "Maya Collins commented on Accounts and sign-in");
         activity.record(org.id, null, null, maya, "timesheet.approved", "Approved timesheets for the week of " + WorkCalendar.weekStart(today).minusWeeks(2));
+    }
+
+    /**
+     * A channel to look at on the Settings page. It is paused, so nothing is ever sent: its
+     * address is the made-up one of Slack's documentation.
+     */
+    private void createChatChannel() {
+        ChatChannel channel = new ChatChannel();
+        channel.organisationId = org.id;
+        channel.kind = ChatKind.SLACK;
+        channel.name = "#acme-booking";
+        channel.address = chatAddresses.seal(URI.create("https://hooks.slack.com/services/" + "T00000000/B00000000/" + "X".repeat(24)));
+        channel.addressEnd = "XXXX";
+        channel.projectId = project("ACME-APP").id;
+        channel.events = EnumSet.of(ChatEvent.MILESTONE_REACHED, ChatEvent.SCHEDULE, ChatEvent.HOURS_BUDGET);
+        channel.active = false;
+        channel.createdAt = now.minusSeconds(30 * 86400L);
+        channel.persist();
     }
 
     /**

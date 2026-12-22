@@ -44,6 +44,9 @@ services:
       MAIL_TLS: ${MAIL_TLS:-false}
       APP_URL: ${APP_URL:-}
       INVITE_LINK_REQUIRED: ${INVITE_LINK_REQUIRED:-false}
+      # The hosts of Mattermost servers that chat channels may post to, such as
+      # chat.example.com. Without it only Slack and Discord are offered.
+      CHAT_WEBHOOK_HOSTS: ${CHAT_WEBHOOK_HOSTS:-}
       # Requests come through the web container, which sets X-Forwarded-For. The header is
       # only believed from that container's fixed address: a name would be looked up on
       # every request, and a failed lookup would count every client as one.

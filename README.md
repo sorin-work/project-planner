@@ -106,6 +106,17 @@ the point is knowing whether a project will land on time and on budget.
   timeline (Gantt) with dependency arrows, the critical path, today line, collapsible
   phases and day/week/month zoom. Dependencies with a schedule issue are drawn red
   and dashed, and the toolbar counts the issues and lists them.
+- **Portfolio timeline**: every project of the organisation on one page, for "can we
+  start in March?". A row per project, grouped by client or by lead, with a bar from its
+  first start (the project's or a task's, whichever is earlier) to the last due date of
+  a task, in the colour of its health with the health in words beside it. A flag marks
+  the project's end date, what runs past it is striped and says how many working days it
+  is late, and the milestones are diamonds, solid once done. Status, client and lead
+  filters, the grouping and the zoom (week, month, quarter) are in the address, and
+  finished projects are hidden to begin with. A project without dates keeps its row,
+  which says what is missing and links to its tasks. A click on a bar opens the timeline
+  of that project, and nothing can be moved here. The same facts are in a table below.
+  Client viewers see the projects of their client, without the leads.
 - **Several tasks at once**: tick tasks in the list, one by one, a range with Shift or
   all that are shown, and set their status, priority, phase or assignee, move them by
   working days or delete them in one go, up to 200 at a time. Either all of them change
@@ -235,6 +246,15 @@ the point is knowing whether a project will land on time and on budget.
   the task that went overdue overnight with nobody touching anything. A project with a
   lead tells the lead and the owners instead, a member who leads it included, since
   there are no amounts in it; by mail too, when that is how they want it.
+- **Chat channels**: owners and managers connect channels of Slack, Discord or their own
+  Mattermost on the Settings page, with the address of an incoming webhook, for one
+  project or for all of them. Each channel ticks what it hears about: tasks done,
+  milestones reached, a project that goes off track or will end late, the hours budget at
+  80 and 100%, submitted weeks and, only when somebody ticks it, the money budget, whose
+  message shows the amount to everybody in the channel. There is one message per channel,
+  however many people are notified of the same thing. A test message shows whether it
+  works, a channel can be paused, and one whose webhook was removed switches itself off
+  and says so. See [Chat channels](#chat-channels).
 - **Reports**: logged time per project, client, person or task for this or last week
   or month, or any range up to two years, with the billable time and, for owners and
   managers, the billable amount. A click on a project shows its tasks. Utilisation
@@ -269,6 +289,9 @@ the point is knowing whether a project will land on time and on budget.
   Overview, the project list, the dashboard and the budget alerts, and goes on the next
   invoice of its period as a line of its own, for a fixed price project too. While it is
   on an invoice or a draft it can't be changed.
+- **API tokens**: on the Settings page a person makes tokens for their own scripts, read
+  only or read and write, for 30 days, 90 days or a year. A token acts as the person who
+  made it, is shown once and can be revoked. See [Tokens for scripts](#tokens-for-scripts).
 - **Backups**: with Docker, an optional service dumps the whole database once a day
   and keeps the last seven dumps, and the same script puts one back. See
   [Backup and restore](#backup-and-restore).
@@ -302,11 +325,12 @@ The API is organised by feature under `api/src/main/java/com/projectplanner`:
 `auth`, `org` (organisations, members, invitations, rates), `client`, `project`
 (projects and phases), `task` (tasks, dependencies, critical path and schedule
 issue endpoints), `label`, `time`
-(entries, timers, timesheets, CSV export), `expense`, `invoice`, `workload`, `report` (project health,
+(entries, timers, timesheets, CSV export), `expense`, `invoice`, `workload`, `report` (project health, the portfolio,
 time and utilisation reports),
 `attachment`, `baseline`, `checklist`, `comment`, `notification`, `mail` (settings, the mails and the
-thread that sends them), `activity`, `dashboard`, `search` and `seed`. Resources are thin;
-permission checks live in `OrgAccess`.
+thread that sends them), `chat` (the chat channels and the job that posts to them),
+`activity`, `dashboard`, `search` and `seed`. Resources are thin; permission checks live
+in `OrgAccess`.
 
 The scheduling and reporting rules are plain Java classes without any framework
 dependencies, so they are tested in isolation:
@@ -349,8 +373,12 @@ budget and schedule alerts look at the project in that same transaction.
 Authentication is stateless: `POST /api/auth/login` returns an HS256 JWT signed with
 `JWT_SECRET`, which the web app keeps in `localStorage` and sends as
 `Authorization: Bearer …`. Roles are per organisation, so they are looked up on each
-request rather than stored in the token. With two-factor sign-in the login answers with a
-challenge instead, and `POST /api/auth/two-factor` takes it and a code for the token.
+request rather than stored in the token. A personal API token (`pp_…`) comes in the same
+header and is looked up in the database instead (`ApiTokenMechanism`, in front of the one
+for JWTs). `CurrentUser` says who is asking in both cases, so the permission checks do not
+know the difference, and `ApiTokenFilter` is the one place with what a token may not do.
+With two-factor sign-in the login answers with a challenge instead, and
+`POST /api/auth/two-factor` takes it and a code for the token.
 
 On the web side, `core/` holds the API clients, auth and the current-organisation
 context; `features/` has one folder per page; the timeline lives in
@@ -396,8 +424,11 @@ has grey bars to compare with and its Overview a launch that is late.
 The Acme booking app and the Northwind brand refresh have a few expenses, most of them
 billable, and the studio design system one that nobody is billed for.
 
+Maya's settings list two API tokens. Nobody knows their values, so they open nothing.
+
 Priya leads the Acme booking app and Lena, a member, the studio design system, so the
 Lead column and "Led by me" have something to show when signing in as either of them.
+The Settings page has a paused chat channel with a made-up address.
 
 | Service | Host port | URL                                                 | Notes                             |
 | ------- | --------- | --------------------------------------------------- | --------------------------------- |
@@ -665,8 +696,9 @@ curl -sI http://localhost:5191/ | grep -iE 'content-security|nosniff|referrer'
 Settings asks for the password, shows a new secret as a QR code and as text, and turns
 two-factor sign-in on once the app's first code was right. The QR code is drawn as SVG by
 an encoder of our own (`shared/qr.ts`), which is loaded when it is needed: the secret goes
-to no other server. Turning it on ends every other session, so that none is left that never
-showed a code. Turning it off, and making new recovery codes, takes the password and a code.
+to no other server. Turning it on ends every other session, and the person's API tokens, so
+that nothing is left that never needed a code. A token made after that works without one: it
+is for scripts, and cannot reach the account. Turning it off, and making new recovery codes, takes the password and a code.
 
 - The codes are what every authenticator app makes: RFC 6238 with SHA-1, six digits and
   thirty seconds. The code before and the one after the current are taken too, for a clock
@@ -894,6 +926,68 @@ Good to know:
   mail say when that has gone on for too long.
 - `docker compose down -v` removes the database and attachments volumes, not the dumps.
 
+## Chat channels
+
+The app posts to incoming webhooks, the one thing Slack, Mattermost and Discord have in
+common. There is no app to register and nothing that the chat calls back. An owner or a
+manager makes the webhook in the chat and enters its address on the Settings page. Slack
+and Discord work without any setup of the server. Mattermost runs anywhere, so the
+person who runs this server names its hosts in `CHAT_WEBHOOK_HOSTS`
+(`chat.example.com`, or `chat.example.com:8443`, separated by commas), and until then it
+is not offered. With `APP_URL` set, each message has a link to what it is about; mail does
+not have to be on for that.
+
+`ChatPoster` writes a line per channel into an outbox (`chat_messages`, `V38`) in the
+transaction of the change, so a rollback takes it back and no request waits for a chat.
+Budget and schedule messages are the texts of the notifications, once per crossing for
+each channel, also when nobody is notified. A task that is created as done is not
+announced, only one that is marked done, and a milestone is announced as reached and not
+as a task too. Several tasks marked done at once are one line that names the first five. `ChatDispatcher` sends what waits every ten seconds, up to five lines a
+channel and round, in order. It claims the lines in a short transaction with
+`FOR UPDATE SKIP LOCKED`, as the notification mails do, and has no transaction open during
+the call. Before a line is sent, the channel is asked again whether it wants it, so an
+event that was unticked, or a channel that was paused, is quiet at once. What is sent is
+removed from the outbox.
+
+When a message does not arrive:
+
+| The chat                                  | What happens                                               |
+| ----------------------------------------- | ---------------------------------------------------------- |
+| answers `429`                             | the channel waits for `Retry-After` (a minute without one) |
+| has a server error, or can't be reached   | tried again after 1, 2, 4, 8 and 16 minutes, then given up |
+| answers `401`, `404` or `410`             | the webhook is gone: the channel is switched off           |
+| refuses the message in any other way      | this message is dropped                                    |
+
+The Settings page says which of these was last. Nothing older than a day is sent. A
+message that the chat took but whose answer was lost is sent again. Mattermost answers `400`
+both for a message it does not like and for a webhook that was removed, so a removed
+Mattermost webhook shows as refused and does not switch the channel off.
+
+**The address is a secret**, since whoever has it can post. It is stored encrypted
+(AES-256-GCM, `common/SecretBox`) with a key of its own derived from `JWT_SECRET`, is
+never given out again but for its last four characters, and is in no log line, no error
+and no activity entry. **Changing `JWT_SECRET` makes the stored addresses unreadable**: each
+channel switches itself off with the next message it should get, says why on the
+Settings page, and works again once its address is entered again. The same holds for a dump
+restored under another secret.
+
+**The server calls an address that a user typed**, so it only calls the ones it knows
+(`ChatAddresses`): `https` alone, on `hooks.slack.com`, on Discord's own hosts or on a
+host in `CHAT_WEBHOOK_HOSTS`, with the path of a webhook and nothing else in it, no user
+name, port or query. It is checked when it is saved and again before every message.
+Redirects are not followed, a call takes at most 15 seconds, and the body of the answer is
+never read.
+
+Titles and names in a message are shown as they were typed and do nothing: `&`, `<` and
+`>` are escaped for Slack, Markdown is escaped for the other two, Discord is told to
+mention nobody (`allowed_mentions`), and for Mattermost, which has no such switch, an
+invisible character after each `@` keeps `@channel` from being a mention.
+
+`/orgs/{org}/chat-channels` lists the channels with the kinds the server offers, and takes
+`POST`, `PATCH /{id}`, `DELETE /{id}` and `POST /{id}/test`, for owners and managers. An
+organisation has at most twenty. The tests never call a chat: `support/StubChat` sends
+every request to a server on the same machine.
+
 ## Running without Docker
 
 You need Java 21, Node 22 and a PostgreSQL database. The easiest way to get the
@@ -928,7 +1022,7 @@ npm start
 | `DATABASE_URL`         | `jdbc:postgresql://localhost:5451/planner`    | api     |
 | `DATABASE_USER`        | `planner`                                     | api     |
 | `DATABASE_PASSWORD`    | `planner`                                     | api     |
-| `JWT_SECRET`           | a development value (min. 32 bytes), see [what changing it does](#two-factor-sign-in) | api |
+| `JWT_SECRET`           | a development value (min. 32 bytes); changing it affects [chat channels](#chat-channels) and [two-factor sign-in](#two-factor-sign-in) | api     |
 | `JWT_TTL`              | `P7D` (ISO-8601 duration)                     | api     |
 | `SEED_DEMO`            | `false` (`true` in compose)                   | api     |
 | `API_DOCS`             | `false` (`true` in `.env.example`)            | api     |
@@ -941,8 +1035,9 @@ npm start
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | none                                | api     |
 | `MAIL_STARTTLS`        | `REQUIRED` (`DISABLED` for the mail catcher)  | api     |
 | `MAIL_TLS`             | `false` (`true` for TLS from the start, 465)  | api     |
-| `APP_URL`              | none, required with `MAIL_HOST`               | api     |
+| `APP_URL`              | none, required with `MAIL_HOST`; links in chat messages | api     |
 | `INVITE_LINK_REQUIRED` | `false`                                       | api     |
+| `CHAT_WEBHOOK_HOSTS`   | none: only Slack and Discord                  | api     |
 | `BEHIND_PROXY`         | `false` (`true` in compose)                   | api     |
 | `TRUSTED_PROXIES`      | `127.0.0.1` (`WEB_ADDRESS` in compose)        | api     |
 | `COMPOSE_SUBNET`, `WEB_ADDRESS` | `172.28.40.0/24`, `172.28.40.10`     | compose |
@@ -1014,6 +1109,10 @@ Everything works from the keyboard, and what changes out of sight is read out:
   and saved as one move, which is read out once with the task's new dates. Every bar says in its label how
   it compares with the baseline being compared against, and every arrow says how its
   task waits.
+- **Portfolio timeline**: every bar is a link that Tab reaches, and its name says all that
+  it shows: client, health, dates, how late it is, progress and milestones. Below the
+  chart is a table with the same facts and a link for every project, those without a bar
+  included.
 - **Weekly grid**: the arrow keys move between cells, and Enter saves and moves down.
   Each save, and each refusal, is read out.
 - **Files**: "Attach files" is a button that opens the file picker, so dropping is not the
@@ -1059,7 +1158,7 @@ workload and missing timesheet tests are plain JUnit tests and need no database.
 `@QuarkusTest` API tests start the application against H2 in PostgreSQL mode and run
 the same Flyway migrations as production.
 
-`QueryCountTest` counts the statements that the project list, the dashboard, the tasks
+`QueryCountTest` counts the statements that the project list, the portfolio, the dashboard, the tasks
 of a project, the approval queue, the members, `/me` and a comment with a mention send,
 on an organisation of fifty projects with a thousand tasks and twenty thousand time entries on one of them
 (`support/LargeOrganisation`, built by the test, not by the demo seed). The counts come
@@ -1171,8 +1270,9 @@ that the source does not, and it only describes `/api`.
 The rules that hold for every endpoint:
 
 - Apart from sign-up, login and the forgotten password and invitation link endpoints
-  under `/api/auth`, a request needs a token: `Authorization: Bearer <token>`. A token
-  stops working when the password is changed or reset after it was issued.
+  under `/api/auth`, a request needs a token: `Authorization: Bearer <token>`, from a login
+  or [made for a script](#tokens-for-scripts). A token stops working when the password is
+  changed or reset after it was issued.
 - Login answers `429 too_many_attempts` after too many wrong passwords, with the
   seconds to wait in `Retry-After`, see
   [Sign-in limits](#sign-in-limits-and-security-headers).
@@ -1472,6 +1572,39 @@ while they are approved, and so are a single approval, a send back and a withdra
 so that a withdrawal at the same moment waits and then sees the approval. Each person
 gets the same notification a single approval sends, one per week, and the activity log
 has a line per week.
+
+### Tokens for scripts
+
+A script does not need a password. Make a token under Settings, API tokens (or with
+`POST /api/me/tokens`), copy it while it is shown, and send it where a login token would go:
+
+```bash
+export PLANNER_TOKEN=pp_...    # from the Settings page
+curl http://localhost:5191/api/me -H "Authorization: Bearer $PLANNER_TOKEN"
+
+# Log an hour and a half. This one needs a token that may write.
+curl -X POST http://localhost:5191/api/orgs/1/time-entries \
+  -H "Authorization: Bearer $PLANNER_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"projectId": 1, "date": "2026-03-02", "minutes": 90, "description": "Workshop"}'
+```
+
+- It acts as the person who made it, in every organisation they are in, with the role they
+  have at that moment. Somebody who is removed from an organisation has no way in with a
+  token either.
+- A read only token may send `GET` and `HEAD`. Anything else is `403 read_only_token`, and
+  the method alone decides. So the two operations that are a `POST` and change nothing are
+  refused as well: `/orgs/{org}/search/recent`, and `/attachments/{id}/link`, without which
+  a read only token lists attachments but does not download them.
+- No token reaches the account itself: changing the password, everything about two-factor
+  sign-in, and listing, making or revoking tokens answer `403 token_not_allowed`. In the code such an endpoint is marked
+  `@SignInOnly`, and a test asks for that mark, or a decision against it, on everything
+  under `/api/me`.
+- A token that expired, was revoked or never existed is a `401 unauthorized`, always with
+  the same words. Changing or resetting the password deletes all of the person's
+  tokens, and so does turning on two-factor sign-in.
+- The table `api_tokens` has a SHA-256 of the token and its last four characters, not the
+  token. "Last used" is written at most once an hour, so that a script that only reads does
+  not write a row with every request.
 
 ### Invoices
 

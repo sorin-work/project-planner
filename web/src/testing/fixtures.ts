@@ -1,7 +1,7 @@
 import { HttpRequest } from '@angular/common/http';
 import {
   ActivityEntry, Attachment, Baseline, BaselineComparison, ChecklistItem, Client, Comment, CriticalPath, Dashboard, Expense, Invoice, InvoiceSummary, Member,
-  Notification, Phase, Project, ProjectHealth, ProjectListItem, ScheduleIssue, Task, TaskLabel, TimeEntry, Week, Workload,
+  Notification, Phase, Portfolio, Project, ProjectHealth, ProjectListItem, ScheduleIssue, Task, TaskLabel, TimeEntry, Week, Workload,
 } from '../app/core/models';
 import { addDays, today, weekStart } from '../app/shared/dates';
 import { FakeRoute } from './fake-api';
@@ -56,6 +56,21 @@ const CLIENTS: Client[] = [{ id: 5, name: 'Acme', contactName: 'Ruth', archived:
 const LIST_ITEM: ProjectListItem = {
   project: PROJECT,
   health: { status: 'AT_RISK', progressPct: 40, hoursBurnPct: 55, amountBurnPct: 50, overdueTasks: 1, openTasks: 3, scheduleVarianceHours: -4, scheduleIssues: 2 },
+};
+
+/** One project that runs late, one without dates, one that only has a start, and a finished one. */
+export const PORTFOLIO: Portfolio = {
+  today: today(),
+  projects: [
+    { id: 8, code: 'NEXT', name: 'Next thing', color: '#7c3aed', status: 'PLANNED', progressPct: 0, health: 'NOT_STARTED', milestones: [] },
+    { id: 9, code: 'OLD', name: 'Old site', color: '#2f9e72', status: 'DONE', clientId: 5, clientName: 'Acme', start: day(-90),
+      plannedEnd: day(-30), forecastEnd: day(-32), endVarianceDays: -2, progressPct: 100, health: 'DONE', milestones: [] },
+    { id: 10, code: 'OPS', name: 'Operations', color: '#475569', status: 'ACTIVE', leadId: 2, leadName: 'Bo Kim', start: day(-60),
+      progressPct: 0, health: 'ON_TRACK', milestones: [] },
+    { id: 7, code: 'WEB', name: 'Website', color: '#4f6bed', status: 'ACTIVE', clientId: 5, clientName: 'Acme', leadId: 1, leadName: 'Ann Lee',
+      start: day(-7), plannedEnd: day(28), forecastEnd: day(30), endVarianceDays: 2, progressPct: 25, health: 'AT_RISK',
+      milestones: [{ taskId: 5, title: 'Sign-off', date: day(1), done: true }, { taskId: 4, title: 'Launch', date: day(14), done: false }] },
+  ],
 };
 
 const HEALTH: ProjectHealth = {
@@ -195,6 +210,10 @@ export const FIXTURES: FakeRoute[] = [
     { type: 'BUDGET_ALERT', delivery: 'OFF', byDefault: 'IN_APP' },
     { type: 'DAILY_SUMMARY', delivery: 'EMAIL', byDefault: 'EMAIL' },
   ] } },
+  { path: /^\/me\/tokens$/, body: [
+    { id: 1, name: 'Calendar script', lastFour: 'x7Qk', readOnly: false, createdAt: now, lastUsedAt: now, expiresAt: '2999-01-01T00:00:00Z' },
+    { id: 2, name: 'Old report', lastFour: 'b_2M', readOnly: true, createdAt: '2025-01-01T00:00:00Z', expiresAt: '2025-02-01T00:00:00Z' },
+  ] },
   { path: /^\/notifications\/unread-count$/, body: { count: 3 } },
   { path: /^\/notifications$/, body: NOTIFICATIONS },
   { path: /^\/orgs\/3$/, body: { id: 3, name: 'Brightline', currency: 'EUR', timezone: 'Europe/London', defaultHourlyRate: 90, role: 'OWNER', autoReminders: false } },
@@ -210,8 +229,14 @@ export const FIXTURES: FakeRoute[] = [
   { path: /^\/orgs\/3\/role-rates$/, body: [{ role: 'MEMBER', hourlyRate: 80 }] },
   { path: /^\/orgs\/3\/labels$/, body: LABELS.map((l) => ({ ...l, taskCount: 1 })) },
   { path: /^\/orgs\/3\/holidays$/, body: [{ id: 1, date: day(2), name: 'Founders day' }] },
+  { path: /^\/orgs\/3\/chat-channels$/, body: { kinds: ['SLACK', 'DISCORD'], channels: [
+    { id: 1, kind: 'SLACK', name: '#website', addressEnd: 'x7Qa', projectId: 7, projectName: 'Website', events: ['TASK_DONE', 'SCHEDULE'],
+      active: true, lastSuccessAt: now },
+    { id: 2, kind: 'DISCORD', name: 'studio', addressEnd: 'k2Pd', events: ['MONEY_BUDGET'], active: false, lastFailureAt: now, lastFailure: 'REMOVED' },
+  ] } },
   { path: /^\/orgs\/3\/time-off$/, body: [{ id: 1, userId: 2, firstDay: day(7), lastDay: day(8), note: 'Away' }] },
   { path: /^\/orgs\/3\/projects$/, body: [LIST_ITEM] },
+  { path: /^\/orgs\/3\/portfolio$/, body: PORTFOLIO },
   { path: /^\/orgs\/3\/projects\/options$/, body: [{ id: 7, code: 'WEB', name: 'Website', status: 'ACTIVE', clientId: 5, clientName: 'Acme' }] },
   { path: /^\/orgs\/3\/timesheets\/week$/, body: WEEK },
   { path: /^\/orgs\/3\/timesheets$/, body: [{ id: 1, userId: 2, userName: 'Bo Kim', weekStart: day(-7), status: 'SUBMITTED', submittedAt: now,

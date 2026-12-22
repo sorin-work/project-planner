@@ -4,6 +4,7 @@ import com.projectplanner.activity.ActivityLog;
 import com.projectplanner.auth.User;
 import com.projectplanner.calendar.Holiday;
 import com.projectplanner.calendar.OrgCalendars;
+import com.projectplanner.chat.ChatPoster;
 import com.projectplanner.common.ApiException;
 import com.projectplanner.common.Money;
 import com.projectplanner.notification.Notification;
@@ -60,13 +61,16 @@ public class TimesheetService {
     private final Notifier notifier;
     private final ActivityLog activity;
     private final OrgCalendars calendars;
+    private final ChatPoster chat;
     private final Clock clock;
 
-    public TimesheetService(TimeService time, Notifier notifier, ActivityLog activity, OrgCalendars calendars, Clock clock) {
+    public TimesheetService(TimeService time, Notifier notifier, ActivityLog activity, OrgCalendars calendars,
+                            ChatPoster chat, Clock clock) {
         this.time = time;
         this.notifier = notifier;
         this.activity = activity;
         this.calendars = calendars;
+        this.chat = chat;
         this.clock = clock;
     }
 
@@ -146,6 +150,7 @@ public class TimesheetService {
                 .filter(m -> m.role.canManage()).map(m -> m.userId).toList();
         notifier.notifyAllAboutWeek(managers, me.organisationId, me.userId, NotificationType.TIMESHEET_SUBMITTED,
                 message, weekStart);
+        chat.timesheetSubmitted(me.organisationId, message);
         activity.record(me.organisationId, null, null, me.userId, "timesheet.submitted", message);
         return sheet;
     }

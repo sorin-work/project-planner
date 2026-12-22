@@ -8,6 +8,8 @@ import { InboxApi } from '../../core/inbox.api';
 import { Delivery, NotificationPreferences, NotificationType, Organisation } from '../../core/models';
 import { OrgApi } from '../../core/org.api';
 import { OrgContext } from '../../core/org-context.service';
+import { ApiTokensCard } from './api-tokens.card';
+import { ChatChannelsCard } from './chat-channels.card';
 import { HolidaysCard } from './holidays.card';
 import { LabelsCard } from './labels.card';
 import { TwoFactorCard } from './two-factor.card';
@@ -19,7 +21,7 @@ const CURRENCIES = ['EUR', 'GBP', 'USD', 'RON', 'CHF', 'SEK'];
 
 @Component({
   selector: 'app-settings-page',
-  imports: [FormsModule, HolidaysCard, LabelsCard, TwoFactorCard, Announce],
+  imports: [FormsModule, ApiTokensCard, ChatChannelsCard, HolidaysCard, LabelsCard, TwoFactorCard, Announce],
   template: `
     <h1>Settings</h1>
     @if (message()) {
@@ -86,8 +88,10 @@ const CURRENCIES = ['EUR', 'GBP', 'USD', 'RON', 'CHF', 'SEK'];
       }
       @if (org.canManage()) {
         <app-holidays-card />
+        <app-chat-channels-card />
         <app-labels-card />
       }
+      <app-api-tokens-card />
       @if (backup(); as line) {
         <section class="card">
           <h2>Backups</h2>
@@ -185,7 +189,7 @@ export class SettingsPage {
     // The answer carries a new token: the old one, and every other session, stops working.
     this.flash(
       this.auth.changePassword(this.currentPassword, this.newPassword),
-      'Password changed. Everywhere else you were signed in, you are signed out.',
+      'Password changed. Everywhere else you were signed in, you are signed out, and your API tokens have ended.',
       () => {
         this.currentPassword = '';
         this.newPassword = '';

@@ -125,7 +125,7 @@ public class AuthResource {
     @Path("/reset")
     @ResponseStatus(204)
     @Operation(summary = "Set a new password with the link from the mail",
-            description = "Every session of the account that was started before ends, and its other reset links stop working. Two-factor sign-in stays on: the next login asks for a code as before.")
+            description = "Every session of the account that was started before ends, and its other reset links and its API tokens stop working. Two-factor sign-in stays on: the next login asks for a code as before.")
     @Fails(status = 404, code = "mail_off", when = "the server sends no mail")
     @Fails(status = 400, code = "invalid_link", when = "the link expired or was already used")
     public void reset(@Valid @NotNull ResetRequest request) {

@@ -271,6 +271,44 @@ export interface ProjectListItem {
   health: HealthSummary;
 }
 
+/** Every project on one timeline, from `/portfolio`. */
+export interface Portfolio {
+  /** Today in the organisation's time zone. */
+  today: string;
+  projects: PortfolioProject[];
+}
+
+export interface PortfolioProject {
+  id: number;
+  code: string;
+  name: string;
+  color: string;
+  status: ProjectStatus;
+  clientId?: number;
+  clientName?: string;
+  /** Left out for client viewers, like the name. */
+  leadId?: number;
+  leadName?: string;
+  /** The first day anything is on: the project's start or the first date of a task. */
+  start?: string;
+  /** The project's end date. */
+  plannedEnd?: string;
+  /** The last due date of a task. */
+  forecastEnd?: string;
+  /** Working days from the end date to the last due date. Positive: the plan runs past the end. */
+  endVarianceDays?: number;
+  progressPct: number;
+  health: HealthStatus;
+  milestones: PortfolioMilestone[];
+}
+
+export interface PortfolioMilestone {
+  taskId: number;
+  title: string;
+  date: string;
+  done: boolean;
+}
+
 /** A project as a select needs it, from `/projects/options`: nothing is worked out for it. */
 export interface ProjectOption {
   id: number;
@@ -825,6 +863,34 @@ export interface NotificationPreferences {
   preferences: NotificationPreference[];
 }
 
+export type ChatKind = 'SLACK' | 'MATTERMOST' | 'DISCORD';
+export type ChatEvent = 'TASK_DONE' | 'MILESTONE_REACHED' | 'SCHEDULE' | 'HOURS_BUDGET' | 'MONEY_BUDGET' | 'TIMESHEET_SUBMITTED';
+export type ChatFailure = 'REMOVED' | 'REFUSED' | 'RATE_LIMITED' | 'SERVER_ERROR' | 'UNREACHABLE' | 'UNREADABLE' | 'NOT_ALLOWED';
+
+/** A channel of a team chat that hears what happens. The address itself is never sent back. */
+export interface ChatChannel {
+  id: number;
+  kind: ChatKind;
+  name: string;
+  /** The last four characters of the address. */
+  addressEnd: string;
+  /** The one project it hears about; missing for all of them. */
+  projectId?: number;
+  projectName?: string;
+  events: ChatEvent[];
+  active: boolean;
+  lastSuccessAt?: string;
+  lastFailureAt?: string;
+  /** Why the last message did not arrive; missing when it did. */
+  lastFailure?: ChatFailure;
+}
+
+export interface ChatChannels {
+  /** The kinds of chat this server can post to. */
+  kinds: ChatKind[];
+  channels: ChatChannel[];
+}
+
 export type InvoiceKind = 'INVOICE' | 'CREDIT_NOTE';
 export type InvoiceStatus = 'DRAFT' | 'ISSUED';
 export type InvoiceGrouping = 'TASK' | 'PERSON';
@@ -915,6 +981,25 @@ export interface InvoiceDraftInput {
   groupBy: InvoiceGrouping;
   taxRatePercent: number;
   notes?: string;
+}
+
+/** A person's key for a script. The token itself is only in {@link CreatedApiToken}. */
+export interface ApiToken {
+  id: number;
+  name: string;
+  /** The end of the token, to tell which one a script has. */
+  lastFour: string;
+  readOnly: boolean;
+  createdAt: string;
+  /** Written at most once an hour. Missing when the token was never used. */
+  lastUsedAt?: string;
+  expiresAt: string;
+}
+
+export interface CreatedApiToken {
+  /** In the answer to the request that made it, and never again. */
+  token: string;
+  details: ApiToken;
 }
 
 export type ExpenseCategory = 'TRAVEL' | 'ACCOMMODATION' | 'MEALS' | 'LICENCES' | 'SOFTWARE' | 'MATERIALS' | 'SUPPLIERS' | 'OTHER';
