@@ -20,6 +20,8 @@ const PAGES = [
   '/projects/7/expenses',
   '/projects/7/activity',
   '/projects/7/settings',
+  '/timeline',
+  '/timeline?status=ALL&group=lead&zoom=quarter',
   '/time',
   '/approvals',
   '/workload',
@@ -137,7 +139,7 @@ describe('accessibility of the states that open, fail and change', () => {
   }, 20_000);
 
   for (const role of ['MEMBER', 'CLIENT'] as const) {
-    for (const url of ['/', '/projects/7/timeline', '/projects/7/list?task=2', '/projects/7/board']) {
+    for (const url of ['/', '/timeline', '/projects/7/timeline', '/projects/7/list?task=2', '/projects/7/board']) {
       it(`finds nothing wrong on ${url} for a ${role.toLowerCase()}`, async () => {
         const { harness } = await render(url, true, [], [as(role)]);
         await expectNoAxeViolations(harness.fixture.nativeElement as HTMLElement);

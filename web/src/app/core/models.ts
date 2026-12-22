@@ -271,6 +271,44 @@ export interface ProjectListItem {
   health: HealthSummary;
 }
 
+/** Every project on one timeline, from `/portfolio`. */
+export interface Portfolio {
+  /** Today in the organisation's time zone. */
+  today: string;
+  projects: PortfolioProject[];
+}
+
+export interface PortfolioProject {
+  id: number;
+  code: string;
+  name: string;
+  color: string;
+  status: ProjectStatus;
+  clientId?: number;
+  clientName?: string;
+  /** Left out for client viewers, like the name. */
+  leadId?: number;
+  leadName?: string;
+  /** The first day anything is on: the project's start or the first date of a task. */
+  start?: string;
+  /** The project's end date. */
+  plannedEnd?: string;
+  /** The last due date of a task. */
+  forecastEnd?: string;
+  /** Working days from the end date to the last due date. Positive: the plan runs past the end. */
+  endVarianceDays?: number;
+  progressPct: number;
+  health: HealthStatus;
+  milestones: PortfolioMilestone[];
+}
+
+export interface PortfolioMilestone {
+  taskId: number;
+  title: string;
+  date: string;
+  done: boolean;
+}
+
 /** A project as a select needs it, from `/projects/options`: nothing is worked out for it. */
 export interface ProjectOption {
   id: number;

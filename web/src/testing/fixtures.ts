@@ -1,7 +1,7 @@
 import { HttpRequest } from '@angular/common/http';
 import {
   ActivityEntry, Attachment, Baseline, BaselineComparison, ChecklistItem, Client, Comment, CriticalPath, Dashboard, Expense, Invoice, InvoiceSummary, Member,
-  Notification, Phase, Project, ProjectHealth, ProjectListItem, ScheduleIssue, Task, TaskLabel, TimeEntry, Week, Workload,
+  Notification, Phase, Portfolio, Project, ProjectHealth, ProjectListItem, ScheduleIssue, Task, TaskLabel, TimeEntry, Week, Workload,
 } from '../app/core/models';
 import { addDays, today, weekStart } from '../app/shared/dates';
 import { FakeRoute } from './fake-api';
@@ -56,6 +56,21 @@ const CLIENTS: Client[] = [{ id: 5, name: 'Acme', contactName: 'Ruth', archived:
 const LIST_ITEM: ProjectListItem = {
   project: PROJECT,
   health: { status: 'AT_RISK', progressPct: 40, hoursBurnPct: 55, amountBurnPct: 50, overdueTasks: 1, openTasks: 3, scheduleVarianceHours: -4, scheduleIssues: 2 },
+};
+
+/** One project that runs late, one without dates, one that only has a start, and a finished one. */
+export const PORTFOLIO: Portfolio = {
+  today: today(),
+  projects: [
+    { id: 8, code: 'NEXT', name: 'Next thing', color: '#7c3aed', status: 'PLANNED', progressPct: 0, health: 'NOT_STARTED', milestones: [] },
+    { id: 9, code: 'OLD', name: 'Old site', color: '#2f9e72', status: 'DONE', clientId: 5, clientName: 'Acme', start: day(-90),
+      plannedEnd: day(-30), forecastEnd: day(-32), endVarianceDays: -2, progressPct: 100, health: 'DONE', milestones: [] },
+    { id: 10, code: 'OPS', name: 'Operations', color: '#475569', status: 'ACTIVE', leadId: 2, leadName: 'Bo Kim', start: day(-60),
+      progressPct: 0, health: 'ON_TRACK', milestones: [] },
+    { id: 7, code: 'WEB', name: 'Website', color: '#4f6bed', status: 'ACTIVE', clientId: 5, clientName: 'Acme', leadId: 1, leadName: 'Ann Lee',
+      start: day(-7), plannedEnd: day(28), forecastEnd: day(30), endVarianceDays: 2, progressPct: 25, health: 'AT_RISK',
+      milestones: [{ taskId: 5, title: 'Sign-off', date: day(1), done: true }, { taskId: 4, title: 'Launch', date: day(14), done: false }] },
+  ],
 };
 
 const HEALTH: ProjectHealth = {
@@ -217,6 +232,7 @@ export const FIXTURES: FakeRoute[] = [
   ] } },
   { path: /^\/orgs\/3\/time-off$/, body: [{ id: 1, userId: 2, firstDay: day(7), lastDay: day(8), note: 'Away' }] },
   { path: /^\/orgs\/3\/projects$/, body: [LIST_ITEM] },
+  { path: /^\/orgs\/3\/portfolio$/, body: PORTFOLIO },
   { path: /^\/orgs\/3\/projects\/options$/, body: [{ id: 7, code: 'WEB', name: 'Website', status: 'ACTIVE', clientId: 5, clientName: 'Acme' }] },
   { path: /^\/orgs\/3\/timesheets\/week$/, body: WEEK },
   { path: /^\/orgs\/3\/timesheets$/, body: [{ id: 1, userId: 2, userName: 'Bo Kim', weekStart: day(-7), status: 'SUBMITTED', submittedAt: now,

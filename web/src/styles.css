@@ -1626,6 +1626,107 @@ select.compact {
   stroke: color-mix(in srgb, var(--primary) 30%, transparent);
 }
 
+/* All projects on one timeline: the rows of the timeline, with a bar per project in the colour of its health. */
+.portfolio-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.portfolio-label > :first-child {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.portfolio-canvas {
+  position: relative;
+}
+
+.gantt-svg .bar.health-bar-on_track {
+  --health: var(--good);
+}
+
+.gantt-svg .bar.health-bar-at_risk {
+  --health: var(--warning);
+}
+
+.gantt-svg .bar.health-bar-off_track {
+  --health: var(--danger);
+}
+
+.gantt-svg .bar.health-bar-not_started,
+.gantt-svg .bar.health-bar-done {
+  --health: var(--muted);
+}
+
+.portfolio .gantt-svg .bar-bg {
+  fill: color-mix(in srgb, var(--health) 22%, var(--surface));
+}
+
+.portfolio .gantt-svg .bar-progress {
+  fill: color-mix(in srgb, var(--health) 60%, var(--surface));
+}
+
+/* Around the whole bar in the full colour, so that a pale bar still stands out from the page. */
+.portfolio .gantt-svg .bar-edge {
+  fill: none;
+  stroke: var(--health);
+}
+
+/* What runs past the end date: striped, not only another colour. */
+.portfolio .gantt-svg .late-stripe {
+  fill: var(--danger);
+}
+
+.portfolio .gantt-svg .end-mark {
+  fill: var(--text);
+  stroke: var(--text);
+}
+
+/* Hollow until it is done. */
+.portfolio .gantt-svg .portfolio-milestone {
+  fill: var(--surface);
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+.portfolio .gantt-svg .portfolio-milestone.done {
+  fill: var(--text);
+}
+
+.portfolio-note {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+
+.portfolio-note > span {
+  position: sticky;
+  left: 0.6rem;
+  padding: 0 0.3rem;
+  white-space: nowrap;
+  color: var(--muted);
+  background: var(--surface);
+  pointer-events: auto;
+}
+
+.portfolio-table tbody th {
+  min-width: 16rem;
+  font-size: inherit;
+  font-weight: inherit;
+  color: var(--text);
+}
+
+@media (max-width: 860px) {
+  .portfolio .gantt-labels {
+    width: 150px;
+  }
+}
+
 .gantt-hint {
   position: fixed;
   bottom: 1rem;

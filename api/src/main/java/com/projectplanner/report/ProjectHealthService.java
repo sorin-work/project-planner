@@ -122,15 +122,28 @@ public class ProjectHealthService {
     /** The whole health of each project, in the same fixed number of queries as {@link #summaries}. */
     public Map<Long, ProjectHealth> healths(long organisationId, List<Project> projects, Membership viewer,
                                             boolean scheduleIssues) {
+        return healths(organisationId, projects, tasksOf(projects), viewer, scheduleIssues);
+    }
+
+    /** The tasks of several projects in one query, by project. A project without tasks is not in the map. */
+    public static Map<Long, List<Task>> tasksOf(List<Project> projects) {
+        Map<Long, List<Task>> tasks = new HashMap<>();
+        if (!projects.isEmpty()) {
+            Task.<Task>list("projectId in ?1 order by position, id", projects.stream().map(p -> p.id).toList())
+                    .forEach(t -> tasks.computeIfAbsent(t.projectId, id -> new ArrayList<>()).add(t));
+        }
+        return tasks;
+    }
+
+    /** The same for a caller that reads the tasks itself, with {@link #tasksOf}, so that they are only read once. */
+    public Map<Long, ProjectHealth> healths(long organisationId, List<Project> projects, Map<Long, List<Task>> tasks,
+                                            Membership viewer, boolean scheduleIssues) {
         Map<Long, ProjectHealth> healths = new HashMap<>();
         if (projects.isEmpty()) {
             return healths;
         }
         LocalDate today = Organisation.<Organisation>findById(organisationId).today(clock);
         List<Long> ids = projects.stream().map(p -> p.id).toList();
-        Map<Long, List<Task>> tasks = new HashMap<>();
-        Task.<Task>list("projectId in ?1 order by position, id", ids)
-                .forEach(t -> tasks.computeIfAbsent(t.projectId, id -> new ArrayList<>()).add(t));
         Map<Long, Budget> budgets = budgets(projects, RateBook.load(organisationId));
         WorkCalendar calendar = calendars.of(organisationId);
         Map<Long, List<Link>> links = scheduleIssues ? ScheduleIssues.linksOf(ids) : null;
